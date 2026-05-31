@@ -9,7 +9,8 @@ using namespace omnetpp;
 
 class Net: public cSimpleModule {
 private:
-
+    cOutVector hopCountVector;
+    cStdDev hopCountStats;
 public:
     Net();
     virtual ~Net();
@@ -30,25 +31,26 @@ Net::~Net() {
 }
 
 void Net::initialize() {
+    hopCountVector.setName("Cantidad de saltos");
+    hopCountStats.setName("Saltos totales");
 }
 
 void Net::finish() {
+    recordScalar("Promedio de saltos", hopCountStats.getMean());
 }
 
 void Net::handleMessage(cMessage *msg) {
-
-    // All msg (events) on net are packets
     Packet *pkt = (Packet *) msg;
 
-    // If this node is the final destination, send to App
+    // Si es el destino, registrar saltos y enviar a App
     if (pkt->getDestination() == this->getParentModule()->getIndex()) {
+        hopCountVector.record(pkt->getHopCount());
+        hopCountStats.collect(pkt->getHopCount());
         send(msg, "toApp$o");
     }
-    // If not, forward the packet to some else... to who?
     else {
-        // We send to link interface #0, which is the
-        // one connected to the clockwise side of the ring
-        // Is this the best choice? are there others?
+        // Incrementar saltos y reenviar por interfaz 0
+        pkt->setHopCount(pkt->getHopCount() + 1);
         send(msg, "toLnk$o", 0);
     }
 }

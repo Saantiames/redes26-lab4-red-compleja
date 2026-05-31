@@ -13,6 +13,9 @@ private:
     cMessage *endServiceEvent;
     simtime_t serviceTime;
     cOutVector bufferSizeVector;
+    cOutVector linkUtilVector;
+    simtime_t busyTime;
+    simtime_t lastServiceStart;
 public:
     Lnk();
     virtual ~Lnk();
@@ -37,35 +40,42 @@ Lnk::~Lnk() {
 void Lnk::initialize() {
     endServiceEvent = new cMessage("endService");
     bufferSizeVector.setName("Buffer Size");
+    linkUtilVector.setName("Link Utilization");
+    busyTime = 0;
+    lastServiceStart = 0;
 }
 
 void Lnk::finish() {
+    // Utilización total = tiempo ocupado / tiempo total de simulación
+    double utilization = busyTime.dbl() / simTime().dbl();
+    recordScalar("Link Utilization", utilization);
 }
 
 void Lnk::handleMessage(cMessage *msg) {
 
     if (msg == endServiceEvent) {
+        // Acumular tiempo ocupado
+        busyTime += simTime() - lastServiceStart;
+        double utilization = busyTime.dbl() / simTime().dbl();
+        linkUtilVector.record(utilization);
+
         if (!buffer.isEmpty()) {
-            // dequeue
             Packet* pkt = (Packet*) buffer.pop();
             bufferSizeVector.record(buffer.getLength());
-            // send
             send(pkt, "toOut$o");
             serviceTime = pkt->getDuration();
+            lastServiceStart = simTime();
             scheduleAt(simTime() + serviceTime, endServiceEvent);
         }
-    } else { // msg is a packet
+    } else {
         if (msg->arrivedOn("toNet$i")) {
-            // enqueue
             buffer.insert(msg);
             bufferSizeVector.record(buffer.getLength());
-            // if the server is idle
             if (!endServiceEvent->isScheduled()) {
-                // start the service now
+                lastServiceStart = simTime();
                 scheduleAt(simTime() + 0, endServiceEvent);
             }
         } else {
-            //msg is from out, send to net
             send(msg, "toNet$o");
         }
     }
