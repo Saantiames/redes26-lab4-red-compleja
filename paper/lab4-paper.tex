@@ -53,8 +53,8 @@
 
 % Datos del grupo — modifique estos campos
 \newcommand{\Titulo}{Routing Strategies for Ring and General Topologies in OMNeT++}
-\newcommand{\Grupo}{Grupo XX}
-\newcommand{\Integrantes}{Apellido, Nombre; Apellido, Nombre; Apellido, Nombre; Apellido, Nombre}
+\newcommand{\Grupo}{Grupo 14}
+\newcommand{\Integrantes}{Ames, Santiago; Nogués Margarit, Facundo Tomás; Pellegrino, Máximo Alejandro; Vega Farfán, Tomás Abel}
 \renewcommand{\refname}{Referencias}
 \renewcommand{\abstractname}{Abstract}
 \renewcommand{\appendixname}{Ap\'{e}ndice}
@@ -110,7 +110,9 @@
 %  objetivo de su trabajo: analizar el baseline, diseñar una estrategia mejor
 %  y evaluarla con datos. Cierre con una frase que anticipe las conclusiones
 %  principales. Extensión sugerida: 1 columna (medio párrafo denso).
-}
+% }
+todo (ver en porcentaje la guia)
+
 
 Este artículo reporta el análisis y diseño de estrategias de enrutamiento
 implementadas sobre el modelo de red del Laboratorio~4. \textit{[Reemplace este
@@ -137,74 +139,76 @@ técnico.]}
   (diagrama de topología o captura del modelo en el IDE). Referencie figuras y
   tablas en el texto: ``como muestra la Fig.~\ref{fig:topologia}''.
 }
+El modelo de simulación se implementó en OMNeT++ utilizando una topología en anillo de ocho nodos (N = 8), donde cada nodo se conecta con sus dos vecinos inmediatos mediante enlaces bidireccionales punto a punto. La topología se define en el archivo network.ned y se ilustra en la Fig. ~\ref{fig:topologia}.
+
+Cada nodo está compuesto por tres capas: la capa de aplicación (App), la capa de red (Net) y la capa de enlace (Lnk). La capa App genera paquetes de datos y los entrega a la capa Net, que se encarga de determinar el nodo de destino. La capa Lnk gestiona el acceso al medio y la transmisión física hacia los nodos vecinos, a través de sus interfaces lnk[0] y lnk[1], correspondientes a los vecinos izquierdo y derecho en el anillo, respectivamente.
+
+Todos los enlaces del anillo presentan una capacidad de transmisión de 1 Mbps y un retardo de propagación de 100 µs. El tráfico de la red es generado por los nodos 0 y 2, ambos con destino al nodo 5. El tiempo entre llegadas de paquetes sigue una distribución exponencial con media de 1 s, y el tamaño de cada paquete es de 125 000 bytes (aprox. 1 Mb). El tiempo total de simulación es de 200 s. Los parámetros relevantes de configuración se resumen en la Tabla ~\ref{tab:parametros}.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.45\textwidth]{Figura_1.png}
+    \caption{Topología en anillo de 8 nodos (generada por OMNeT++).}
+    \label{fig:topologia}
+\end{figure}
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{ll}
+        \hline
+        \textbf{Parámetro} & \textbf{Valor} \\
+        \hline
+        Topología            & Anillo, $N = 8$ nodos \\
+        Capacidad de enlace  & 1 Mbps \\
+        Retardo de propagación & 100 $\mu$s \\
+        Nodos fuente         & node[0], node[2] \\
+        Nodo destino         & node[5] \\
+        Tiempo entre llegadas & $\text{Exp}(1\text{ s})$ \\
+        Tamaño de paquete    & 125\,000 bytes \\
+        Tiempo de simulación & 200 s \\
+        \hline
+    \end{tabular}
+    \caption{Parámetros de simulación.}
+    \label{tab:parametros}
+\end{table}
 
 \subsection{Topología y configuración de tráfico}
 
-\textit{[Describa nodos, enlaces full-duplex, fuentes de tráfico y parámetros
-como \texttt{packetByteSize}, \texttt{interArrivalTime}, destinos, etc.]}
+La red simulada consiste en un anillo de $N = 8$ nodos con enlaces 
+full-duplex entre nodos adyacentes. Cada enlace presenta una capacidad 
+de transmisión de 1~Mbps y un retardo de propagación de 100~$\mu$s. 
+Cada nodo dispone de dos interfaces de comunicación (\texttt{lnk[0]} 
+y \texttt{lnk[1]}), correspondientes a sus vecinos en sentido horario 
+y antihorario respectivamente.
 
-\guia{%
-  Incluya una tabla resumen de la configuración por escenario (Caso~1, Caso~2,
-  comparación). Indique tiempo de simulación, semilla (\texttt{seed-set}), tasa
-  de generación y tamaño de paquete. Esto permite reproducir sus experimentos.
-}
+En el \textbf{Caso 1}, los nodos \texttt{node[0]} y \texttt{node[2]} 
+generan tráfico hacia \texttt{node[5]}, con un tiempo entre llegadas 
+distribuido exponencialmente con media 1~s y paquetes de 
+125\,000~bytes. En el \textbf{Caso 2}, todos los nodos excepto 
+\texttt{node[5]} generan tráfico hacia dicho nodo con los mismos 
+parámetros de tamaño de paquete, variando el \texttt{interArrivalTime} 
+para determinar el umbral de estabilidad de la red. La 
+Tabla~\ref{tab:config} resume los parámetros de cada escenario.
 
-\begin{table}[!ht]
-  \centering
-  \caption{Configuración experimental por escenario (plantilla).}
-  \label{tab:config}
-  \coltablesetup
-  \resizebox{\columnwidth}{!}{%
-  \begin{tabular}{@{}lccc@{}}
-    \toprule
-    \textbf{Parámetro} & \textbf{Caso 1} & \textbf{Caso 2} & \textbf{Comp.} \\
-    \midrule
-    Fuentes activas & \texttt{n[0]}, \texttt{n[2]} & 7 $\to$ \texttt{n[5]} & 1 y 2 \\
-    Destino & \texttt{n[5]} & \texttt{n[5]} & idem \\
-    \texttt{packetByteSize} & \textit{[val.]} & \textit{[val.]} & \textit{[val.]} \\
-    \texttt{interArrivalTime} & \textit{[val.]} & \textit{[rango]} & \textit{[val.]} \\
-    T. simulación (s) & \textit{[val.]} & \textit{[val.]} & \textit{[val.]} \\
-    Semilla & \textit{[val.]} & \textit{[val.]} & \textit{[val.]} \\
-    \bottomrule
-  \end{tabular}%
-  }
+\begin{table}[h]
+    \centering
+    \small
+    \setlength{\tabcolsep}{4pt}
+    \caption{Configuración experimental por escenario.}
+    \label{tab:config}
+    \begin{tabular}{llll}
+        \hline
+        \textbf{Parámetro} & \textbf{Caso 1} & \textbf{Caso 2} & \textbf{Comp.} \\
+        \hline
+        Fuentes activas           & n[0], n[2]       & n[0--4], n[6--7] & C1 y C2 \\
+        Destino                   & n[5]             & n[5]             & n[5]        \\
+        \texttt{packetByteSize}   & 125\,000~B       & 125\,000~B       & 125\,000~B  \\
+        \texttt{interArrivalTime} & Exp(1~s)         & Exp($\lambda$~s) & Exp(1~s)    \\
+        T. simulación             & 200~s            & 200~s            & 200~s       \\
+        Semilla                   & 0                & 0                & 0           \\
+        \hline
+    \end{tabular}
 \end{table}
-
-\begin{figure}[!t]
-  \centering
-  % Opción A: figura generada por ustedes (descomente y ajuste la ruta)
-  % \includegraphics[width=\linewidth]{figuras/topologia-anillo.pdf}
-  %
-  % Opción B: placeholder vectorial mientras no tengan la figura final
-  \begin{tikzpicture}[
-    ring node/.style={
-      circle, draw=gray!70!black, thick, fill=blue!5,
-      minimum size=7mm, inner sep=0pt,
-      font=\scriptsize\bfseries
-    },
-    fwd link/.style={
-      ->, >=Stealth, thick, draw=gray!55!black,
-      shorten >=1.8mm, shorten <=1.8mm
-    },
-  ]
-    \def\radius{1.45}
-    % Nodos equiespaciados sobre un círculo (0 arriba, sentido antihorario)
-    \foreach \i in {0,1,2,3,4,5,6,7} {
-      \pgfmathsetmacro{\nodeangle}{90 + 45*\i}
-      \node[ring node] (n\i) at (\nodeangle:\radius) {\i};
-    }
-    % Círculo guía (opcional, refuerza la topología en anillo)
-    \draw[gray!30, dashed, line width=0.4pt] (0,0) circle (\radius);
-    % Enlaces dirigidos entre vecinos consecutivos
-    \foreach \i/\j in {0/1,1/2,2/3,3/4,4/5,5/6,6/7,7/0} {
-      \draw[fwd link] (n\i) -- (n\j);
-      \draw[fwd link] (n\j) -- (n\i);
-    }
-  \end{tikzpicture}
-  \caption{Topología en anillo de 8 nodos (ejemplo). Reemplace por su figura
-  exportada desde OMNeT++ o por un diagrama propio.}
-  \label{fig:topologia}
-\end{figure}
 
 \subsection{Métricas registradas}
 
@@ -764,3 +768,4 @@ Upper Saddle River, NJ, USA: Prentice Hall, 2011.
 \end{thebibliography}
 
 \end{document}
+
