@@ -212,30 +212,50 @@ Tabla~\ref{tab:config} resume los parámetros de cada escenario.
 
 \subsection{Métricas registradas}
 
-\guia{%
-  Liste \textbf{todas} las estadísticas que instrumentaron en el modelo:
-  demora extremo a extremo, saltos por paquete, ocupación de buffers, tasa de
-  utilización de enlaces, paquetes descartados, etc. Explique \emph{cómo} se
-  midió cada métrica (módulo, vector, escalar, intervalo de muestreo).
-}
+Con el objetivo de evaluar el rendimiento del algoritmo de 
+enrutamiento, se instrumentaron las siguientes métricas en 
+el modelo de simulación.
 
-\begin{table}[!ht]
-  \centering
-  \caption{Métricas instrumentadas en el simulador (ejemplo de formato).}
-  \label{tab:metricas}
-  \coltablesetup
-  \resizebox{\columnwidth}{!}{%
-  \begin{tabular}{@{}lcc@{}}
-    \toprule
-    \textbf{Métrica} & \textbf{Módulo} & \textbf{Unid.} \\
-    \midrule
-    Demora E2E          & \textit{[compl.]} & s \\
-    Saltos / paquete    & \textit{[compl.]} & adim. \\
-    Ocupación buffer    & \textit{[compl.]} & pkts \\
-    Utilización enlace  & \textit{[compl.]} & \% \\
-  \bottomrule
-  \end{tabular}%
-  }
+La \textbf{demora extremo a extremo} se mide en la capa 
+\texttt{App} del nodo destino como la diferencia entre el 
+instante de llegada del paquete y su tiempo de creación. 
+Se registra como vector por paquete (\texttt{Delay}) y 
+como escalar al finalizar la simulación (\texttt{Average 
+delay}).
+
+Los \textbf{saltos por paquete} se contabilizan en la capa 
+\texttt{Net}: cada vez que un nodo intermedio reenvía un 
+paquete, incrementa el campo \texttt{hopCount} del mismo. 
+Al llegar al destino, el valor final se registra como 
+vector (\texttt{Hop Count}) y se promedia como escalar 
+(\texttt{Average hops}).
+
+La \textbf{ocupación del buffer} se registra en la capa 
+\texttt{Lnk} cada vez que un paquete ingresa o egresa de 
+la cola, reflejando la longitud instantánea del buffer en 
+ese momento (\texttt{Buffer Size}).
+
+La \textbf{utilización del enlace} se calcula en la capa 
+\texttt{Lnk} como la fracción del tiempo total de 
+simulación en que el enlace estuvo ocupado transmitiendo. 
+Se registra como vector a lo largo de la simulación 
+(\texttt{Link Utilization}) y como escalar al finalizar.
+
+\begin{table}[h]
+    \centering
+    \small
+    \caption{Métricas instrumentadas en el simulador.}
+    \label{tab:metricas}
+    \begin{tabular}{llll}
+        \hline
+        \textbf{Métrica} & \textbf{Módulo} & \textbf{Tipo} & \textbf{Unid.} \\
+        \hline
+        Demora E2E        & \texttt{App} & Vector + escalar & s      \\
+        Saltos / paquete  & \texttt{Net} & Vector + escalar & adim.  \\
+        Ocupación buffer  & \texttt{Lnk} & Vector           & pkts   \\
+        Utilización enlace & \texttt{Lnk} & Vector + escalar & --     \\
+        \hline
+    \end{tabular}
 \end{table}
 
 \section{Tarea de análisis: evaluación del kickstarter}
@@ -768,4 +788,3 @@ Upper Saddle River, NJ, USA: Prentice Hall, 2011.
 \end{thebibliography}
 
 \end{document}
-
