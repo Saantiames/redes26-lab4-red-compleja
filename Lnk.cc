@@ -16,6 +16,9 @@ private:
     cOutVector linkUtilVector;
     simtime_t busyTime;
     simtime_t lastServiceStart;
+    int bufferMaxSize;
+    int droppedPackets;
+    cOutVector droppedPacketsVector;
 public:
     Lnk();
     virtual ~Lnk();
@@ -41,14 +44,17 @@ void Lnk::initialize() {
     endServiceEvent = new cMessage("endService");
     bufferSizeVector.setName("Buffer Size");
     linkUtilVector.setName("Link Utilization");
+    droppedPacketsVector.setName("Dropped Packets");
     busyTime = 0;
     lastServiceStart = 0;
+    bufferMaxSize = par("bufferSize");  // parámetro del .ned
+    droppedPackets = 0;
 }
 
 void Lnk::finish() {
-    // Utilización total = tiempo ocupado / tiempo total de simulación
     double utilization = busyTime.dbl() / simTime().dbl();
     recordScalar("Link Utilization", utilization);
+    recordScalar("Dropped Packets", droppedPackets);
 }
 
 void Lnk::handleMessage(cMessage *msg) {
@@ -68,12 +74,20 @@ void Lnk::handleMessage(cMessage *msg) {
             scheduleAt(simTime() + serviceTime, endServiceEvent);
         }
     } else {
+        // En handleMessage, donde insertás al buffer:
         if (msg->arrivedOn("toNet$i")) {
-            buffer.insert(msg);
-            bufferSizeVector.record(buffer.getLength());
-            if (!endServiceEvent->isScheduled()) {
-                lastServiceStart = simTime();
-                scheduleAt(simTime() + 0, endServiceEvent);
+            if (buffer.getLength() >= bufferMaxSize) {
+                // buffer lleno → descartar
+                droppedPackets++;
+                droppedPacketsVector.record(droppedPackets);
+                delete msg;
+            } else {
+                buffer.insert(msg);
+                bufferSizeVector.record(buffer.getLength());
+                if (!endServiceEvent->isScheduled()) {
+                    lastServiceStart = simTime();
+                    scheduleAt(simTime() + 0, endServiceEvent);
+                }
             }
         } else {
             send(msg, "toNet$o");

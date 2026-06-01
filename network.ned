@@ -22,6 +22,7 @@ simple Lnk
 {
     parameters:
         @display("i=block/queue");
+        int bufferSize = default(200);
     gates:
         inout toNet;
         inout toOut;
