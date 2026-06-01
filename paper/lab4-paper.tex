@@ -309,32 +309,6 @@ red queda completamente inoperativa.
   }
 \end{table}
 
-\begin{figure}[!t]
-  \centering
-  \begin{tikzpicture}
-    \begin{axis}[
-      width=\linewidth,
-      height=4.2cm,
-      ybar,
-      bar width=8pt,
-      ymin=0,
-      symbolic x coords={Demora,Saltos,Buffer,Enlace},
-      xtick=data,
-      x tick label style={font=\scriptsize, rotate=25, anchor=east},
-      ylabel={Valor norm.},
-      title={\scriptsize Ejemplo: comparación de métricas (Caso 1)},
-      legend style={font=\scriptsize, at={(0.5,1.05)}, anchor=south, legend columns=-1},
-    ]
-      \addplot coordinates {(Demora,0.42) (Saltos,0.55) (Buffer,0.31) (Enlace,0.48)};
-      \addplot coordinates {(Demora,0.35) (Saltos,0.50) (Buffer,0.28) (Enlace,0.40)};
-      \legend{Fuente 0, Fuente 2}
-    \end{axis}
-  \end{tikzpicture}
-  \caption{Ejemplo de gráfico de barras. Exporte datos desde OMNeT++ (Scalar
-  Export / Python / R) y genere gráficos similares con valores reales.}
-  \label{fig:caso1-demora}
-\end{figure}
-
 \subsection{Caso 2: tráfico sostenido hacia \texttt{node[5]}}
 
 \guia{%
