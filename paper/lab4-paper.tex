@@ -27,6 +27,7 @@
 \usepackage[hidelinks]{hyperref}
 \usepackage{tikz}
 \usepackage{pgfplots}
+\usepackage{float}
 \pgfplotsset{compat=1.18}
 \usetikzlibrary{arrows.meta}
 
@@ -147,7 +148,7 @@ Todos los enlaces del anillo presentan una capacidad de transmisión de 1 Mbps y
 
 \begin{figure}[h]
     \centering
-    \includegraphics[width=0.45\textwidth]{Figura_1.png}
+    \includegraphics[width=0.45\textwidth]{figuras/Figura_1.png}
     \caption{Topología en anillo de 8 nodos (generada por OMNeT++).}
     \label{fig:topologia}
 \end{figure}
@@ -261,37 +262,112 @@ Se registra como vector a lo largo de la simulación
 \section{Tarea de análisis: evaluación del kickstarter}
 \label{sec:analisis}
 
-\guia{%
-  Esta sección responde la \textbf{Tarea de Análisis} del enunciado. Presente
-  los Casos~1 y~2 por separado. Cada caso debe incluir: (i)~configuración
-  experimental, (ii)~tabla o gráfico con resultados, (iii)~interpretación
-  basada en datos y (iv)~respuesta explícita a las preguntas del enunciado.
-  \textbf{No} afirme mejoras o saturación sin mostrar números, curvas o
-  barras comparativas.
-}
+En esta sección evaluamos el algoritmo de enrutamiento que viene por defecto en 
+el \textbf{kickstarter}. La idea es ver cómo funciona la red cuando 
+el enrutamiento es completamente estático y no tiene en cuenta ni la forma del 
+anillo ni si hay congestión.
 
-\subsection{Caso 1: tráfico configurado (\texttt{node[0]} y \texttt{node[2]} $\rightarrow$ \texttt{node[5]})}
+Se corrieron dos experimentos con la configuración experimental que puede observarse 
+en la \hyperref[tab:config]{Tabla~\ref*{tab:config}}.
 
-\guia{%
-  Ejecute el modelo con la configuración por defecto del kickstarter. Reporte
-  demoras, saltos, uso de buffers y enlaces. Responda: ¿qué métricas obtienen?
-  ¿cómo se usan los recursos? ¿se puede mejorar y por qué?
-}
+\subsection{Caso 1: tráfico configurado (\texttt{node[0]} y \texttt{node[2]} \texorpdfstring{$\rightarrow$}{->} \texttt{node[5]})}
 
-\textit{[Análisis narrativo apoyado en Tabla~\ref{tab:caso1} y
-Fig.~\ref{fig:caso1-demora}. Describa si un sentido del anillo concentra tráfico,
-si hay nodos intermedios más cargados y si las colas crecen de forma sostenida.]}
 
-\guia{%
-  Ejemplo de afirmación bien respaldada: ``La demora media fue 0.82\,s
-  (Tabla~\ref{tab:caso1}), un 35\% mayor en el flujo desde \texttt{node[0]} por
-  la mayor distancia en saltos (Fig.~\ref{fig:caso1-demora}).'' Evite frases
-  vagas como ``la red anduvo bien'' sin citar datos.
-}
+El algoritmo enruta todos los paquetes por
+\texttt{lnk[0]} (sentido horario), ignorando la existencia de
+\texttt{lnk[1]}. Esto genera dos problemas estructurales que se
+evidencian en las métricas a continuación.
 
-\begin{table}[!ht]
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.45\textwidth]{figuras/caso1_link_util.png}
+    \caption{Caso~1 — Utilización de enlaces por nodo
+           (kickstarter baseline). Solo \texttt{lnk[0]}
+           (sentido horario) transporta tráfico; \texttt{lnk[1]}
+           permanece inactivo en todos los nodos.}
+    \label{fig:caso1-link-util}
+\end{figure}
+
+\textbf{Utilización de enlaces.}
+Como muestra la \hyperref[tab:config]{Fig.~\ref*{fig:caso1-link-util}}, los enlaces
+\texttt{lnk[0]} de los nodos 0, 1, 2, 6 y~7 operan entre el 93\%
+y el 99\% de utilización, mientras que \textbf{todos} los enlaces
+\texttt{lnk[1]} permanecen al 0\%. La mitad de la capacidad de la
+red queda completamente sin utilizar.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.45\textwidth]{figuras/caso1_buffer_timeseries.png}
+    \caption{Caso~1 — Evolución temporal de la ocupación de buffers
+           (\texttt{lnk[0]} de cada nodo). El buffer de
+           \texttt{node[0]} crece hasta 190, evidenciando
+           saturación. Los demás nodos permanecen estables.}
+    \label{fig:caso1-buffer-ts}
+\end{figure}
+
+\textbf{Ocupación de buffers.}
+La \hyperref[tab:config]{Fig.~\ref*{fig:caso1-buffer-ts}} muestra la evolución temporal
+del buffer en cada nodo. El buffer de \texttt{node[0]}
+crece de forma sostenida y sin estabilizarse, alcanzando 190
+paquetes al final de la simulación. Esto indica que los paquetes llegan más rapido de lo que salen: el sistema es
+\textbf{inestable} para \texttt{node[0]}.
+En contraste, \texttt{node[2]} mantiene un buffer acotado
+(máx.\ 10~pkts) porque no recibe paquetes, solo los genera.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.45\textwidth]{figuras/caso1_buffer_comparativo.png}
+    \caption{Caso~1 — Evolución temporal de la ocupación de buffers
+           (Caso~1 — Comparativa de ocupación de buffers por nodo
+           (media, máximo y desviación estándar).
+           \texttt{node[0]} concentra toda la congestión del sistema.}
+    \label{fig:caso1-buffer-cmp}
+\end{figure}
+
+La \hyperref[tab:config]{Fig.~\ref*{fig:caso1-buffer-cmp}} confirma que
+\texttt{node[0]} concentra toda la congestión (media 92,9~pkts,
+$\sigma = 54{,}8$), mientras el resto prácticamente no acumula
+cola (pues genera paquetes y a su vez recibe los que provienen de 
+\texttt{node[2]}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.45\textwidth]{figuras/caso1_saltos.png}
+    \caption{Caso~1 — Saltos por paquete en \texttt{node[5]}.
+           El valor alterna entre 3 (paquetes de \texttt{node[2]})
+           y~5 (paquetes de \texttt{node[0]}), con media
+           $\approx 3{,}92$.}
+    \label{fig:caso1-saltos}
+\end{figure}
+
+\textbf{Saltos por paquete.}
+La \hyperref[tab:config]{Fig.~\ref*{fig:caso1-saltos}} revela que los paquetes llegan a
+\texttt{node[5]} con exactamente 3 o 5~saltos, alternando según
+el nodo fuente: \texttt{node[0]} llega en 3~saltos (ruta horaria
+corta), mientras \texttt{node[2]} toma 5~saltos al ir en sentido
+horario, pese a que su ruta antihoraria sería de solo
+3~saltos. La media es 3,92~saltos, con $\sigma = 1{,}0$.
+
+\begin{figure}[H]
   \centering
-  \caption{Resultados del Caso~1 (baseline kickstarter). Reemplace los valores.}
+  \includegraphics[width=\linewidth]{figuras/caso1_metricas_norm.png}
+  \caption{Caso~1 — Comparación normalizada de métricas por fuente
+           de tráfico. El buffer de \texttt{node[0]} es el
+           recurso más comprometido del sistema.}
+  \label{fig:caso1-norm}
+\end{figure}
+
+\textbf{Comparación normalizada entre fuentes.}
+La \hyperref[tab:config]{Fig.~\ref*{fig:caso1-norm}} normaliza las métricas de cada fuente
+respecto al valor máximo observado. Se aprecia que \texttt{node[0]}
+domina en ocupación de buffer (valor~1,0) debido a la acumulación
+creciente, mientras que \texttt{node[2]} presenta un buffer casi
+nulo (0,05 normalizado). En demora y utilización de enlace los
+valores son comparables entre fuentes.
+
+\begin{table}[H]
+  \centering
+  \caption{Resultados del Caso~1 (baseline kickstarter).}
   \label{tab:caso1}
   \coltablesetup
   \resizebox{\columnwidth}{!}{%
@@ -299,40 +375,24 @@ si hay nodos intermedios más cargados y si las colas crecen de forma sostenida.
     \toprule
     \textbf{Métrica} & \textbf{Prom.} & \textbf{Máx.} & \textbf{Desv.} \\
     \midrule
-    Demora (s)        & 0.00 & 0.00 & 0.00 \\
-    Saltos            & 0.0  & 0    & 0.0  \\
-    Ocupación buffer  & 0.0  & 0    & 0.0  \\
-    Util. enlace (\%) & 0.0  & 0.0  & 0.0  \\
+    Demora (s)        & 51.16 & 105.54 & 28.38 \\
+    Saltos            & 3.92  & 5    & 1.00  \\
+    Ocupación buffer  & 26.5  & 190    & 50.1  \\
+    Util. enlace (\%) & 96.4  & 99 & 2.9  \\
     \bottomrule
   \end{tabular}%
   }
 \end{table}
 
-\begin{figure}[!t]
-  \centering
-  \begin{tikzpicture}
-    \begin{axis}[
-      width=\linewidth,
-      height=4.2cm,
-      ybar,
-      bar width=8pt,
-      ymin=0,
-      symbolic x coords={Demora,Saltos,Buffer,Enlace},
-      xtick=data,
-      x tick label style={font=\scriptsize, rotate=25, anchor=east},
-      ylabel={Valor norm.},
-      title={\scriptsize Ejemplo: comparación de métricas (Caso 1)},
-      legend style={font=\scriptsize, at={(0.5,1.05)}, anchor=south, legend columns=-1},
-    ]
-      \addplot coordinates {(Demora,0.42) (Saltos,0.55) (Buffer,0.31) (Enlace,0.48)};
-      \addplot coordinates {(Demora,0.35) (Saltos,0.50) (Buffer,0.28) (Enlace,0.40)};
-      \legend{Fuente 0, Fuente 2}
-    \end{axis}
-  \end{tikzpicture}
-  \caption{Ejemplo de gráfico de barras. Exporte datos desde OMNeT++ (Scalar
-  Export / Python / R) y genere gráficos similares con valores reales.}
-  \label{fig:caso1-demora}
-\end{figure}
+\textbf{Oportunidades de mejora.} 
+La \hyperref[tab:config]{Tabla~\ref*{tab:caso1}} expone claramente el colapso 
+de la red bajo el algoritmo de enrutamiento planteado. Una demora 
+máxima que supera los 105 segundos refleja el impacto directo del cuello 
+de botella, donde los paquetes pasan la mayor parte de su ciclo de vida 
+estancados en la cola del \texttt{node[0]}. A su vez, el promedio de 
+3,92 saltos confirma que el algoritmo no aprovecha los caminos más cortos.
+
+El enrutamiento \textbf{se puede y debe mejorar}. La topología en anillo ofrece una redundancia que el algoritmo base desperdicia por completo. Si se implementara una lógica que reconozca el camino más corto, el tráfico del \texttt{node[2]} podría viajar por \texttt{lnk[1]} (sentido antihorario) y llegar al destino en solo 3 saltos. Esto evitaría que su tráfico se cruce con el del \texttt{node[0]}, eliminando la saturación del 99\% en los enlaces, bajando el uso de los buffers a valores mínimos y reduciendo drásticamente la demora extremo a extremo.
 
 \subsection{Caso 2: tráfico sostenido hacia \texttt{node[5]}}
 
@@ -344,7 +404,7 @@ si hay nodos intermedios más cargados y si las colas crecen de forma sostenida.
   Indique el valor umbral estimado y justifíquelo con evidencia.
 }
 
-\begin{figure}[!t]
+\begin{figure}[H]
   \centering
   \begin{tikzpicture}
     \begin{axis}[
