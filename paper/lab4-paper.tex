@@ -272,6 +272,12 @@ Se registra como vector a lo largo de la simulación
 
 \subsection{Caso 1: tráfico configurado (\texttt{node[0]} y \texttt{node[2]} $\rightarrow$ \texttt{node[5]})}
 
+\guia{%
+  Ejecute el modelo con la configuración por defecto del kickstarter. Reporte
+  demoras, saltos, uso de buffers y enlaces. Responda: ¿qué métricas obtienen?
+  ¿cómo se usan los recursos? ¿se puede mejorar y por qué?
+}
+
 \textit{[Análisis narrativo apoyado en Tabla~\ref{tab:caso1} y
 Fig.~\ref{fig:caso1-demora}. Describa si un sentido del anillo concentra tráfico,
 si hay nodos intermedios más cargados y si las colas crecen de forma sostenida.]}
@@ -308,6 +314,32 @@ red queda completamente inoperativa.
   \end{tabular}%
   }
 \end{table}
+
+\begin{figure}[!t]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      width=\linewidth,
+      height=4.2cm,
+      ybar,
+      bar width=8pt,
+      ymin=0,
+      symbolic x coords={Demora,Saltos,Buffer,Enlace},
+      xtick=data,
+      x tick label style={font=\scriptsize, rotate=25, anchor=east},
+      ylabel={Valor norm.},
+      title={\scriptsize Ejemplo: comparación de métricas (Caso 1)},
+      legend style={font=\scriptsize, at={(0.5,1.05)}, anchor=south, legend columns=-1},
+    ]
+      \addplot coordinates {(Demora,0.42) (Saltos,0.55) (Buffer,0.31) (Enlace,0.48)};
+      \addplot coordinates {(Demora,0.35) (Saltos,0.50) (Buffer,0.28) (Enlace,0.40)};
+      \legend{Fuente 0, Fuente 2}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Ejemplo de gráfico de barras. Exporte datos desde OMNeT++ (Scalar
+  Export / Python / R) y genere gráficos similares con valores reales.}
+  \label{fig:caso1-demora}
+\end{figure}
 
 \subsection{Caso 2: tráfico sostenido hacia \texttt{node[5]}}
 
