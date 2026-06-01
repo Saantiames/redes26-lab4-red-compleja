@@ -282,12 +282,19 @@ Se registra como vector a lo largo de la simulación
 Fig.~\ref{fig:caso1-demora}. Describa si un sentido del anillo concentra tráfico,
 si hay nodos intermedios más cargados y si las colas crecen de forma sostenida.]}
 
-\guia{%
-  Ejemplo de afirmación bien respaldada: ``La demora media fue 0.82\,s
-  (Tabla~\ref{tab:caso1}), un 35\% mayor en el flujo desde \texttt{node[0]} por
-  la mayor distancia en saltos (Fig.~\ref{fig:caso1-demora}).'' Evite frases
-  vagas como ``la red anduvo bien'' sin citar datos.
-}
+El algoritmo enruta todos los paquetes por
+\texttt{lnk[0]} (sentido horario), ignorando la existencia de
+\texttt{lnk[1]}. Esto genera dos problemas estructurales que se
+evidencian en las métricas a continuación.
+
+
+\textbf{Utilización de enlaces.}
+Como muestra la Fig.~\ref{fig:caso1-link-util}, los enlaces
+\texttt{lnk[0]} de los nodos 0, 1, 2, 6 y~7 operan entre el 93\%
+y el 99\% de utilización, mientras que \textbf{todos} los enlaces
+\texttt{lnk[1]} permanecen al 0\%. La mitad de la capacidad de la
+red queda completamente inoperativa.
+
 
 \begin{table}[!ht]
   \centering
