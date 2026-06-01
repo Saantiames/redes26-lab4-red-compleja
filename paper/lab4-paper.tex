@@ -343,8 +343,8 @@ cola (pues genera paquetes y a su vez recibe los que provienen de
 \textbf{Saltos por paquete.}
 La \hyperref[tab:config]{Fig.~\ref*{fig:caso1-saltos}} revela que los paquetes llegan a
 \texttt{node[5]} con exactamente 3 o 5~saltos, alternando según
-el nodo fuente: \texttt{node[2]} llega en 3~saltos (ruta horaria
-corta), mientras \texttt{node[0]} toma 5~saltos al ir en sentido
+el nodo fuente: \texttt{node[0]} llega en 3~saltos (ruta horaria
+corta), mientras \texttt{node[2]} toma 5~saltos al ir en sentido
 horario, pese a que su ruta antihoraria sería de solo
 3~saltos. La media es 3,92~saltos, con $\sigma = 1{,}0$.
 
@@ -392,7 +392,7 @@ de botella, donde los paquetes pasan la mayor parte de su ciclo de vida
 estancados en la cola del \texttt{node[0]}. A su vez, el promedio de 
 3,92 saltos confirma que el algoritmo no aprovecha los caminos más cortos.
 
-El enrutamiento \textbf{se puede y debe mejorar}. La topología en anillo ofrece una redundancia que el algoritmo base desperdicia por completo. Si se implementara una lógica que reconozca el camino más corto, el tráfico del \texttt{node[0]} podría viajar por \texttt{lnk[1]} (sentido antihorario) y llegar al destino en solo 3 saltos. Esto evitaría que su tráfico se cruce con el del \texttt{node[2]}, eliminando la saturación del 99\% en los enlaces, bajando el uso de los buffers a valores mínimos y reduciendo drásticamente la demora extremo a extremo.
+El enrutamiento \textbf{se puede y debe mejorar}. La topología en anillo ofrece una redundancia que el algoritmo base desperdicia por completo. Si se implementara una lógica que reconozca el camino más corto, el tráfico del \texttt{node[2]} podría viajar por \texttt{lnk[1]} (sentido antihorario) y llegar al destino en solo 3 saltos. Esto evitaría que su tráfico se cruce con el del \texttt{node[0]}, eliminando la saturación del 99\% en los enlaces, bajando el uso de los buffers a valores mínimos y reduciendo drásticamente la demora extremo a extremo.
 
 \subsection{Caso 2: tráfico sostenido hacia \texttt{node[5]}}
 
