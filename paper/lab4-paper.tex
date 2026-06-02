@@ -27,7 +27,6 @@
 \usepackage[hidelinks]{hyperref}
 \usepackage{tikz}
 \usepackage{pgfplots}
-\usepackage{float}
 \pgfplotsset{compat=1.18}
 \usetikzlibrary{arrows.meta}
 
@@ -81,12 +80,13 @@
 
   \begin{abstract}
   \noindent
-  Write a concise abstract in English (150--250 words). Summarize the simulated
-  network scenarios, the routing algorithm you designed, the main performance
-  metrics (delay, hop count, buffer/link utilization, stability), and the key
-  findings when comparing your solution against the kickstarter baseline.
-  Mention whether routing loops were observed and, if applicable, how your
-  algorithm generalizes to arbitrary topologies.
+  This paper analyzes routing strategies over an OMNeT++ ring network simulation
+  composed of eight nodes. The baseline kickstarter algorithm is characterized and
+  evaluated under two traffic scenarios, measuring end-to-end delay, hop count,
+  buffer occupancy, packet loss and link utilization. Results show that the fixed routing policy
+  of the kickstarter concentrates load on a subset of links, leading to high delays
+  and instability under moderate traffic. Completar con algoritmo propuesto y
+  resultados comparativos cuando estén disponibles.
   \end{abstract}
 
   \begin{IEEEkeywords}
@@ -104,42 +104,41 @@
 \section{Introducción}
 \label{sec:intro}
 
-%\guia{%
-%  Presente el problema del laboratorio: enrutamiento en una capa de red con
-%  múltiples entradas y salidas. Explique brevemente el modelo en anillo del
-%  kickstarter, sus limitaciones (p.\,ej.\ siempre usa \texttt{toLnk[0]}) y el
-%  objetivo de su trabajo: analizar el baseline, diseñar una estrategia mejor
-%  y evaluarla con datos. Cierre con una frase que anticipe las conclusiones
-%  principales. Extensión sugerida: 1 columna (medio párrafo denso).
-% }
-todo (ver en porcentaje la guia)
+Las redes de computadoras modernas requieren estrategias de enrutamiento que
+distribuyan el tráfico de forma eficiente entre los nodos de la red. En este
+trabajo se analiza y evalúa el comportamiento de una red simulada en OMNeT++
+con topología en anillo de ocho nodos, en la que múltiples fuentes envían
+paquetes hacia un destino común. El problema central que aborda el laboratorio
+es el diseño de la \emph{capa de red}: dado un paquete entrante, cada nodo
+debe decidir por cuál de sus interfaces reenviarlo para que llegue a destino
+de forma correcta, rápida y sin consumir recursos innecesarios.
 
+El algoritmo provisto por el \textit{kickstarter} adopta una política trivial:
+todo paquete que no tiene como destino al nodo local es reenviado siempre
+por la misma interfaz (\texttt{toLnk[0]}), independientemente del destino,
+la distancia o el estado de la red. Esta decisión implica que el tráfico
+recorre sistemáticamente el camino más largo en el anillo para ciertos pares
+fuente-destino, y que los nodos intermedios en ese sentido acumulan carga
+desproporcionada. Como consecuencia, la demora extremo a extremo crece
+rápidamente con la intensidad del tráfico, y la red entra en saturación a
+tasas de llegada relativamente bajas.
 
-Este artículo reporta el análisis y diseño de estrategias de enrutamiento
-implementadas sobre el modelo de red del Laboratorio~4. \textit{[Reemplace este
-párrafo con su introducción: contexto, motivación, objetivos específicos del
-grupo y organización del paper (Secciones~\ref{sec:modelo}--\ref{sec:conclusiones}).]}
-
-\textit{[Segundo párrafo sugerido: describa la limitación del algoritmo baseline
-(envío fijo por \texttt{toLnk[0]}), el impacto en demora y utilización de
-enlaces, y el criterio con el que evaluarán si una estrategia es ``mejor''
-(p.\,ej.\ menor demora media, menor variabilidad, ausencia de bucles, mayor
-throughput sostenible).]}
-
-\textit{[Tercer párrafo sugerido: resuma en 2--3 oraciones qué algoritmo
-propusieron y cuál fue la mejora principal observada, sin entrar aún en detalle
-técnico.]}
+El objetivo de este trabajo es, en primer lugar, caracterizar
+cuantitativamente estas limitaciones mediante dos escenarios de simulación
+controlados: el Caso~1, con dos fuentes activas, y el Caso~2, con carga
+sostenida de todos los nodos hacia el mismo destino. En segundo lugar, se
+propone e implementa un algoritmo de enrutamiento alternativo que supera al
+\textit{kickstarter} en las métricas mencionadas. El resto del paper está
+organizado de la siguiente manera: la Sección~\ref{sec:modelo} describe la
+topología y los parámetros de simulación; la Sección~\ref{sec:analisis}
+evalúa el \textit{kickstarter}; la Sección~\ref{sec:diseno} presenta el
+algoritmo propuesto; la Sección~\ref{sec:evaluacion} compara ambas
+estrategias; y la Sección~\ref{sec:conclusiones} resume los hallazgos
+principales.
 
 \section{Escenario y modelo de simulación}
 \label{sec:modelo}
 
-\guia{%
-  Describa la topología (anillo de 8 nodos, interfaces \texttt{lnk[0]} y
-  \texttt{lnk[1]}), las capas (\texttt{app}, \texttt{net}, \texttt{lnk}) y los
-  parámetros relevantes del \texttt{omnetpp.ini}. Incluya al menos una figura
-  (diagrama de topología o captura del modelo en el IDE). Referencie figuras y
-  tablas en el texto: ``como muestra la Fig.~\ref{fig:topologia}''.
-}
 El modelo de simulación se implementó en OMNeT++ utilizando una topología en anillo de ocho nodos (N = 8), donde cada nodo se conecta con sus dos vecinos inmediatos mediante enlaces bidireccionales punto a punto. La topología se define en el archivo network.ned y se ilustra en la Fig. ~\ref{fig:topologia}.
 
 Cada nodo está compuesto por tres capas: la capa de aplicación (App), la capa de red (Net) y la capa de enlace (Lnk). La capa App genera paquetes de datos y los entrega a la capa Net, que se encarga de determinar el nodo de destino. La capa Lnk gestiona el acceso al medio y la transmisión física hacia los nodos vecinos, a través de sus interfaces lnk[0] y lnk[1], correspondientes a los vecinos izquierdo y derecho en el anillo, respectivamente.
@@ -148,7 +147,7 @@ Todos los enlaces del anillo presentan una capacidad de transmisión de 1 Mbps y
 
 \begin{figure}[h]
     \centering
-    \includegraphics[width=0.45\textwidth]{figuras/Figura_1.png}
+    \includegraphics[width=0.45\textwidth]{figuras/2_1_topologia.png}
     \caption{Topología en anillo de 8 nodos (generada por OMNeT++).}
     \label{fig:topologia}
 \end{figure}
@@ -396,15 +395,7 @@ El enrutamiento \textbf{se puede y debe mejorar}. La topología en anillo ofrece
 
 \subsection{Caso 2: tráfico sostenido hacia \texttt{node[5]}}
 
-\guia{%
-  Configure todos los nodos $(0,1,2,3,4,6,7)$ enviando a \texttt{node[5]} con
-  el mismo \texttt{packetByteSize} e \texttt{interArrivalTime}. Varíe
-  \texttt{interArrivalTime} sistemáticamente y muestre en un gráfico cuándo la
-  red deja de ser estable (colas crecientes, demoras divergentes, pérdidas).
-  Indique el valor umbral estimado y justifíquelo con evidencia.
-}
-
-\begin{figure}[H]
+\begin{figure}[!t]
   \centering
   \begin{tikzpicture}
     \begin{axis}[
@@ -431,35 +422,50 @@ El enrutamiento \textbf{se puede y debe mejorar}. La topología en anillo ofrece
   \label{fig:caso2-estabilidad}
 \end{figure}
 
-\textit{[Respuesta explícita: a partir de \texttt{interArrivalTime} = \underline{\hspace{1.2cm}}\,s
-la red permanece estable porque \underline{\hspace{4cm}}.]}
+Se analizó un escenario especifico donde todos los enrutadores que componen la red envían su tráfico hacia el \texttt{node[5]} de manera sostenida para estudiar su estabilidad, la demora hacia el destino y la carga de los enlaces se llevaron a cabo 8 experimentos distintos. Se observó que la red logra ser estable a partir de un tiempo de arribos \texttt{interArrivalTime = \underline{Exponential(4)}s}. Esto ocurre porque en ese punto se equilibra la cantidad de paquetes recibidos por el nodo con la capacidad de procesamiento del mismo, evitando que las colas crezcan indefinidamente.
 
+\begin{figure}
+    \centering
+    \includegraphics[width=\linewidth]{figuras/3_2_estres.png}
+    \caption{Estrés de la red por casos.}
+    \label{fig:caso 2-Estres}
+\end{figure}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\linewidth]{figuras/3_2_demora_promedio.png}
+    \caption{Demora promedio por casos.}
+    \label{fig:caso 2-Demora}
+\end{figure}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\linewidth]{figuras/3_2_carga_promedio.png}
+    \caption{Carga promedio por casos.}
+    \label{fig:caso 2-Carga}
+\end{figure}
 \begin{table}[!ht]
   \centering
-  \caption{Exploración del Caso~2: métricas vs.\ \texttt{interArrivalTime} (plantilla).}
+  \caption{Exploración del Caso~2: métricas vs.\ \texttt{interArrivalTime}.}
   \label{tab:caso2-sweep}
   \coltablesetup
   \resizebox{\columnwidth}{!}{%
   \begin{tabular}{@{}rrrrr@{}}
     \toprule
-    \textbf{\texttt{interArriv.}} & \textbf{Demora} & \textbf{Cola} & \textbf{Pérd.} & \textbf{Estab.} \\
+    \textbf{\texttt{interArriv.}} & \textbf{Demora} & \textbf{Pérd.} & \textbf{Estab.} \\
     \midrule
-    0.5 & 2.80 & 48 & 12 & No \\
-    1.0 & 1.90 & 32 & 3  & No \\
-    2.0 & 1.10 & 15 & 0  & Sí \\
-    3.0 & 0.70 & 8  & 0  & Sí \\
-    5.0 & 0.48 & 4  & 0  & Sí \\
-    \textit{[...]} & \textit{[...]} & \textit{[...]} & \textit{[...]} & \textit{[...]} \\
+    0.5 & $\sim$ 73.193  & 1136 & No \\
+    1.0 & $\sim$ 65.923 & 53  & No \\
+    2.0 & $\sim$ 61.429 & 0  & No \\
+    3.0 & $\sim$ 59.250 & 0  & No \\
+    4.0 & $\sim$ 44.484 & 0  & Sí \\
+    5.0 & $\sim$ 27.695 & 0  & Sí \\
+    6.0 & $\sim$ 12.970 & 0  & Sí \\
+    8.0 & $\sim$ 6.176 & 0  & Sí \\
     \bottomrule
   \end{tabular}%
   }
 \end{table}
 
-\guia{%
-  Complete la tabla con sus corridas reales. La columna ``¿Estable?'' debe
-  basarse en un criterio explícito (p.\,ej.\ cola acotada, demora estacionaria,
-  cero pérdidas). Referencie esta tabla al responder el umbral del Caso~2.
-}
+Si bien se puede observar en la Tabla ~\ref{tab:caso2-sweep} que desde \texttt{interArrivalTime = 2.0} no se registran paquetes perdidos, el indicador de estrés de la Figura  ~\ref{fig:caso 2-Estres} para este caso sigue siendo alto. Sugiriendo que el mismo no pueda soportar una simulación de mayor tiempo.
 
 \section{Diseño del algoritmo de enrutamiento propuesto}
 \label{sec:diseno}
@@ -526,10 +532,10 @@ al recibir paquete p en interfaz i:
   escenarios si lo desea). Use tablas side-by-side, gráficos de barras
   agrupados o boxplots de demora. Cuantifique la mejora (\%, factor, absoluto).
   Responda: ¿cuánto mejoran las métricas? ¿por qué? ¿hubo bucles de
-  enrutamiento?¿Qué pasaría si la cantidad de nodos es mucho mayor y como 
+  enrutamiento?¿Qué pasaría si la cantidad de nodos es mucho mayor y como
   funcionaria con respecto al algoritmo propuesto por la cátedra?¿Qué sucedería
-  si se cae un nodo serían tolerantes a esa falla los algoritmos? Si ajustó 
-  parámetros según la nota al pie~4 del enunciado, indíquelo claramente en 
+  si se cae un nodo serían tolerantes a esa falla los algoritmos? Si ajustó
+  parámetros según la nota al pie~4 del enunciado, indíquelo claramente en
   la metodología.
 }
 
@@ -639,7 +645,7 @@ resultados comparativos con el anillo.]}
 
 \guia{%
   Este apéndice es \textbf{solo orientativo}: Les tiene que servir para saber
-  cómo pasar de la simulación a evidencia publicable. Pueden eliminarlo en 
+  cómo pasar de la simulación a evidencia publicable. Pueden eliminarlo en
   la entrega final.
 }
 
