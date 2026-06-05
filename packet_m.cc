@@ -163,6 +163,7 @@ Packet::Packet(const Packet& other) : ::omnetpp::cPacket(other)
 
 Packet::~Packet()
 {
+    delete [] this->path;
 }
 
 Packet& Packet::operator=(const Packet& other)
@@ -178,6 +179,14 @@ void Packet::copy(const Packet& other)
     this->source = other.source;
     this->destination = other.destination;
     this->hopCount = other.hopCount;
+    delete [] this->path;
+    this->path = (other.path_arraysize==0) ? nullptr : new int[other.path_arraysize];
+    path_arraysize = other.path_arraysize;
+    for (size_t i = 0; i < path_arraysize; i++) {
+        this->path[i] = other.path[i];
+    }
+    this->pathIndex = other.pathIndex;
+    this->routeIndex = other.routeIndex;
 }
 
 void Packet::parsimPack(omnetpp::cCommBuffer *b) const
@@ -186,6 +195,10 @@ void Packet::parsimPack(omnetpp::cCommBuffer *b) const
     doParsimPacking(b,this->source);
     doParsimPacking(b,this->destination);
     doParsimPacking(b,this->hopCount);
+    b->pack(path_arraysize);
+    doParsimArrayPacking(b,this->path,path_arraysize);
+    doParsimPacking(b,this->pathIndex);
+    doParsimPacking(b,this->routeIndex);
 }
 
 void Packet::parsimUnpack(omnetpp::cCommBuffer *b)
@@ -194,6 +207,16 @@ void Packet::parsimUnpack(omnetpp::cCommBuffer *b)
     doParsimUnpacking(b,this->source);
     doParsimUnpacking(b,this->destination);
     doParsimUnpacking(b,this->hopCount);
+    delete [] this->path;
+    b->unpack(path_arraysize);
+    if (path_arraysize == 0) {
+        this->path = nullptr;
+    } else {
+        this->path = new int[path_arraysize];
+        doParsimArrayUnpacking(b,this->path,path_arraysize);
+    }
+    doParsimUnpacking(b,this->pathIndex);
+    doParsimUnpacking(b,this->routeIndex);
 }
 
 int Packet::getSource() const
@@ -226,6 +249,92 @@ void Packet::setHopCount(int hopCount)
     this->hopCount = hopCount;
 }
 
+size_t Packet::getPathArraySize() const
+{
+    return path_arraysize;
+}
+
+int Packet::getPath(size_t k) const
+{
+    if (k >= path_arraysize) throw omnetpp::cRuntimeError("Array of size %lu indexed by %lu", (unsigned long)path_arraysize, (unsigned long)k);
+    return this->path[k];
+}
+
+void Packet::setPathArraySize(size_t newSize)
+{
+    int *path2 = (newSize==0) ? nullptr : new int[newSize];
+    size_t minSize = path_arraysize < newSize ? path_arraysize : newSize;
+    for (size_t i = 0; i < minSize; i++)
+        path2[i] = this->path[i];
+    for (size_t i = minSize; i < newSize; i++)
+        path2[i] = 0;
+    delete [] this->path;
+    this->path = path2;
+    path_arraysize = newSize;
+}
+
+void Packet::setPath(size_t k, int path)
+{
+    if (k >= path_arraysize) throw omnetpp::cRuntimeError("Array of size %lu indexed by %lu", (unsigned long)path_arraysize, (unsigned long)k);
+    this->path[k] = path;
+}
+
+void Packet::insertPath(size_t k, int path)
+{
+    if (k > path_arraysize) throw omnetpp::cRuntimeError("Array of size %lu indexed by %lu", (unsigned long)path_arraysize, (unsigned long)k);
+    size_t newSize = path_arraysize + 1;
+    int *path2 = new int[newSize];
+    size_t i;
+    for (i = 0; i < k; i++)
+        path2[i] = this->path[i];
+    path2[k] = path;
+    for (i = k + 1; i < newSize; i++)
+        path2[i] = this->path[i-1];
+    delete [] this->path;
+    this->path = path2;
+    path_arraysize = newSize;
+}
+
+void Packet::appendPath(int path)
+{
+    insertPath(path_arraysize, path);
+}
+
+void Packet::erasePath(size_t k)
+{
+    if (k >= path_arraysize) throw omnetpp::cRuntimeError("Array of size %lu indexed by %lu", (unsigned long)path_arraysize, (unsigned long)k);
+    size_t newSize = path_arraysize - 1;
+    int *path2 = (newSize == 0) ? nullptr : new int[newSize];
+    size_t i;
+    for (i = 0; i < k; i++)
+        path2[i] = this->path[i];
+    for (i = k; i < newSize; i++)
+        path2[i] = this->path[i+1];
+    delete [] this->path;
+    this->path = path2;
+    path_arraysize = newSize;
+}
+
+int Packet::getPathIndex() const
+{
+    return this->pathIndex;
+}
+
+void Packet::setPathIndex(int pathIndex)
+{
+    this->pathIndex = pathIndex;
+}
+
+int Packet::getRouteIndex() const
+{
+    return this->routeIndex;
+}
+
+void Packet::setRouteIndex(int routeIndex)
+{
+    this->routeIndex = routeIndex;
+}
+
 class PacketDescriptor : public omnetpp::cClassDescriptor
 {
   private:
@@ -234,6 +343,9 @@ class PacketDescriptor : public omnetpp::cClassDescriptor
         FIELD_source,
         FIELD_destination,
         FIELD_hopCount,
+        FIELD_path,
+        FIELD_pathIndex,
+        FIELD_routeIndex,
     };
   public:
     PacketDescriptor();
@@ -300,7 +412,7 @@ const char *PacketDescriptor::getProperty(const char *propertyName) const
 int PacketDescriptor::getFieldCount() const
 {
     omnetpp::cClassDescriptor *base = getBaseClassDescriptor();
-    return base ? 3+base->getFieldCount() : 3;
+    return base ? 6+base->getFieldCount() : 6;
 }
 
 unsigned int PacketDescriptor::getFieldTypeFlags(int field) const
@@ -315,8 +427,11 @@ unsigned int PacketDescriptor::getFieldTypeFlags(int field) const
         FD_ISEDITABLE,    // FIELD_source
         FD_ISEDITABLE,    // FIELD_destination
         FD_ISEDITABLE,    // FIELD_hopCount
+        FD_ISARRAY | FD_ISEDITABLE | FD_ISRESIZABLE,    // FIELD_path
+        FD_ISEDITABLE,    // FIELD_pathIndex
+        FD_ISEDITABLE,    // FIELD_routeIndex
     };
-    return (field >= 0 && field < 3) ? fieldTypeFlags[field] : 0;
+    return (field >= 0 && field < 6) ? fieldTypeFlags[field] : 0;
 }
 
 const char *PacketDescriptor::getFieldName(int field) const
@@ -331,8 +446,11 @@ const char *PacketDescriptor::getFieldName(int field) const
         "source",
         "destination",
         "hopCount",
+        "path",
+        "pathIndex",
+        "routeIndex",
     };
-    return (field >= 0 && field < 3) ? fieldNames[field] : nullptr;
+    return (field >= 0 && field < 6) ? fieldNames[field] : nullptr;
 }
 
 int PacketDescriptor::findField(const char *fieldName) const
@@ -342,6 +460,9 @@ int PacketDescriptor::findField(const char *fieldName) const
     if (strcmp(fieldName, "source") == 0) return baseIndex + 0;
     if (strcmp(fieldName, "destination") == 0) return baseIndex + 1;
     if (strcmp(fieldName, "hopCount") == 0) return baseIndex + 2;
+    if (strcmp(fieldName, "path") == 0) return baseIndex + 3;
+    if (strcmp(fieldName, "pathIndex") == 0) return baseIndex + 4;
+    if (strcmp(fieldName, "routeIndex") == 0) return baseIndex + 5;
     return base ? base->findField(fieldName) : -1;
 }
 
@@ -357,8 +478,11 @@ const char *PacketDescriptor::getFieldTypeString(int field) const
         "int",    // FIELD_source
         "int",    // FIELD_destination
         "int",    // FIELD_hopCount
+        "int",    // FIELD_path
+        "int",    // FIELD_pathIndex
+        "int",    // FIELD_routeIndex
     };
-    return (field >= 0 && field < 3) ? fieldTypeStrings[field] : nullptr;
+    return (field >= 0 && field < 6) ? fieldTypeStrings[field] : nullptr;
 }
 
 const char **PacketDescriptor::getFieldPropertyNames(int field) const
@@ -397,6 +521,7 @@ int PacketDescriptor::getFieldArraySize(omnetpp::any_ptr object, int field) cons
     }
     Packet *pp = omnetpp::fromAnyPtr<Packet>(object); (void)pp;
     switch (field) {
+        case FIELD_path: return pp->getPathArraySize();
         default: return 0;
     }
 }
@@ -413,6 +538,7 @@ void PacketDescriptor::setFieldArraySize(omnetpp::any_ptr object, int field, int
     }
     Packet *pp = omnetpp::fromAnyPtr<Packet>(object); (void)pp;
     switch (field) {
+        case FIELD_path: pp->setPathArraySize(size); break;
         default: throw omnetpp::cRuntimeError("Cannot set array size of field %d of class 'Packet'", field);
     }
 }
@@ -444,6 +570,9 @@ std::string PacketDescriptor::getFieldValueAsString(omnetpp::any_ptr object, int
         case FIELD_source: return long2string(pp->getSource());
         case FIELD_destination: return long2string(pp->getDestination());
         case FIELD_hopCount: return long2string(pp->getHopCount());
+        case FIELD_path: return long2string(pp->getPath(i));
+        case FIELD_pathIndex: return long2string(pp->getPathIndex());
+        case FIELD_routeIndex: return long2string(pp->getRouteIndex());
         default: return "";
     }
 }
@@ -463,6 +592,9 @@ void PacketDescriptor::setFieldValueAsString(omnetpp::any_ptr object, int field,
         case FIELD_source: pp->setSource(string2long(value)); break;
         case FIELD_destination: pp->setDestination(string2long(value)); break;
         case FIELD_hopCount: pp->setHopCount(string2long(value)); break;
+        case FIELD_path: pp->setPath(i,string2long(value)); break;
+        case FIELD_pathIndex: pp->setPathIndex(string2long(value)); break;
+        case FIELD_routeIndex: pp->setRouteIndex(string2long(value)); break;
         default: throw omnetpp::cRuntimeError("Cannot set field %d of class 'Packet'", field);
     }
 }
@@ -480,6 +612,9 @@ omnetpp::cValue PacketDescriptor::getFieldValue(omnetpp::any_ptr object, int fie
         case FIELD_source: return pp->getSource();
         case FIELD_destination: return pp->getDestination();
         case FIELD_hopCount: return pp->getHopCount();
+        case FIELD_path: return pp->getPath(i);
+        case FIELD_pathIndex: return pp->getPathIndex();
+        case FIELD_routeIndex: return pp->getRouteIndex();
         default: throw omnetpp::cRuntimeError("Cannot return field %d of class 'Packet' as cValue -- field index out of range?", field);
     }
 }
@@ -499,6 +634,9 @@ void PacketDescriptor::setFieldValue(omnetpp::any_ptr object, int field, int i, 
         case FIELD_source: pp->setSource(omnetpp::checked_int_cast<int>(value.intValue())); break;
         case FIELD_destination: pp->setDestination(omnetpp::checked_int_cast<int>(value.intValue())); break;
         case FIELD_hopCount: pp->setHopCount(omnetpp::checked_int_cast<int>(value.intValue())); break;
+        case FIELD_path: pp->setPath(i,omnetpp::checked_int_cast<int>(value.intValue())); break;
+        case FIELD_pathIndex: pp->setPathIndex(omnetpp::checked_int_cast<int>(value.intValue())); break;
+        case FIELD_routeIndex: pp->setRouteIndex(omnetpp::checked_int_cast<int>(value.intValue())); break;
         default: throw omnetpp::cRuntimeError("Cannot set field %d of class 'Packet'", field);
     }
 }

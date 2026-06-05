@@ -18,13 +18,16 @@
 
 class Packet;
 /**
- * Class generated from <tt>packet.msg:1</tt> by opp_msgtool.
+ * Class generated from <tt>packet.msg:2</tt> by opp_msgtool.
  * <pre>
  * packet Packet
  * {
  *     int source;
  *     int destination;
  *     int hopCount;
+ *     int path[];
+ *     int pathIndex;
+ *     int routeIndex;
  * }
  * </pre>
  */
@@ -34,6 +37,10 @@ class Packet : public ::omnetpp::cPacket
     int source = 0;
     int destination = 0;
     int hopCount = 0;
+    int *path = nullptr;
+    size_t path_arraysize = 0;
+    int pathIndex = 0;
+    int routeIndex = 0;
 
   private:
     void copy(const Packet& other);
@@ -58,6 +65,21 @@ class Packet : public ::omnetpp::cPacket
 
     virtual int getHopCount() const;
     virtual void setHopCount(int hopCount);
+
+    virtual void setPathArraySize(size_t size);
+    virtual size_t getPathArraySize() const;
+    virtual int getPath(size_t k) const;
+    virtual void setPath(size_t k, int path);
+    virtual void insertPath(size_t k, int path);
+    [[deprecated]] void insertPath(int path) {appendPath(path);}
+    virtual void appendPath(int path);
+    virtual void erasePath(size_t k);
+
+    virtual int getPathIndex() const;
+    virtual void setPathIndex(int pathIndex);
+
+    virtual int getRouteIndex() const;
+    virtual void setRouteIndex(int routeIndex);
 };
 
 inline void doParsimPacking(omnetpp::cCommBuffer *b, const Packet& obj) {obj.parsimPack(b);}

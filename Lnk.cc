@@ -10,6 +10,7 @@ using namespace omnetpp;
 class Lnk: public cSimpleModule {
 public:
     cQueue buffer;
+    cQueue controlBuffer;
 
 private:
     cMessage *endServiceEvent;
@@ -52,6 +53,7 @@ Lnk::~Lnk() {
 void Lnk::initialize() {
     endServiceEvent = new cMessage("endService");
     buffer.setName("buffer");
+    controlBuffer.setName("controlBuffer");
     bufferSizeVector.setName("Buffer Size");
     linkUtilVector.setName("Link Utilization");
     droppedPacketsVector.setName("Dropped Packets");
@@ -100,14 +102,22 @@ simtime_t Lnk::extraDelay(simtime_t baseDuration) const {
     return (d < baseDuration) ? baseDuration : d;
 }
 
-// startNextService — saca el próximo mensaje del buffer y lo despacha
+// startNextService — saca el próximo mensaje de cada buffer y lo despacha
 void Lnk::startNextService() {
-    if (buffer.isEmpty()) return;
-    if (endServiceEvent->isScheduled()) return; // ya hay un envío en curso
+    if (endServiceEvent->isScheduled()) return;
 
-    cMessage* next = (cMessage*) buffer.pop();
-    par("bufferLength") = buffer.getLength();
-    bufferSizeVector.record(buffer.getLength());
+    // Prioridad: control primero
+    cQueue* src = nullptr;
+    if (!controlBuffer.isEmpty())     src = &controlBuffer;
+    else if (!buffer.isEmpty())       src = &buffer;
+    else return;
+
+    cMessage* next = (cMessage*) src->pop();
+
+    if (src == &buffer) {
+        par("bufferLength") = buffer.getLength();
+        bufferSizeVector.record(buffer.getLength());
+    }
 
     simtime_t baseDuration = SimTime(0);
     if (dynamic_cast<Packet*>(next)) {
@@ -118,11 +128,15 @@ void Lnk::startNextService() {
                           ? baseDuration + extraDelay(baseDuration)
                           : SimTime(0);
 
-    // Verificar que el canal no esté ocupado
     cChannel* ch = gate("toOut$o")->getTransmissionChannel();
     if (ch && ch->isBusy()) {
-        buffer.insert(next);  // reencolar al final, o usar insertBefore solo si no está vacío
-        par("bufferLength") = buffer.getLength();
+        if (src == &controlBuffer) {
+            if (controlBuffer.isEmpty()) controlBuffer.insert(next);
+            else controlBuffer.insertBefore(controlBuffer.front(), next);
+        } else {
+            buffer.insert(next);
+            par("bufferLength") = buffer.getLength();
+        }
         scheduleAt(ch->getTransmissionFinishTime(), endServiceEvent);
         return;
     }
@@ -132,12 +146,7 @@ void Lnk::startNextService() {
     scheduleAt(simTime() + totalTime, endServiceEvent);
 }
 
-// ---------------------------------------------------------------------------
-// handleMessage
-// ---------------------------------------------------------------------------
 void Lnk::handleMessage(cMessage *msg) {
-
-    // ── Fin de servicio ──────────────────────────────────────────────────
     if (msg == endServiceEvent) {
         busyTime += simTime() - lastServiceStart;
         linkUtilVector.record(busyTime.dbl() / simTime().dbl());
@@ -145,16 +154,14 @@ void Lnk::handleMessage(cMessage *msg) {
         return;
     }
 
-    // ── Llegada desde el canal físico ────────────────────────────────────
     if (msg->arrivedOn("toOut$i")) {
         send(msg, "toNet$o");
         return;
     }
 
-    // ── Llegada desde Net ────────────────────────────────────────────────
     if (msg->arrivedOn("toNet$i")) {
 
-        // kind=2: actualización de slowdown desde Net — no entra al buffer
+        // kind=2: slowdown — no entra a ningún buffer
         if (msg->getKind() == 2) {
             routeCongestionLevel = (int) msg->par("congestionLevel").longValue();
             emitterIAT           = msg->par("emitterIAT").doubleValue();
@@ -163,35 +170,18 @@ void Lnk::handleMessage(cMessage *msg) {
             return;
         }
 
-        // kind=1: feedback de congestión con prioridad alta
+        // kind=1: feedback — va al buffer de control
         if (msg->getKind() == 1) {
-            if (buffer.isEmpty()) {
-                buffer.insert(msg);
-            } else {
-                buffer.insertBefore(buffer.front(), msg);
-            }
-
-            // Si el buffer superó el límite, dropear el último (menor prioridad)
-            if (buffer.getLength() > bufferMaxSize) {
-                cMessage* dropped = (cMessage*) buffer.back();
-                buffer.remove(dropped);
-                if (dynamic_cast<Packet*>(dropped)) {
-                    droppedPackets++;
-                    droppedPacketsVector.record(droppedPackets);
-                }
-                delete dropped;
-            }
-
-            par("bufferLength") = buffer.getLength();
-            bufferSizeVector.record(buffer.getLength());
-
+            controlBuffer.insert(msg);
+            // el buffer de control no tiene límite — los mensajes de control
+            // son pocos y críticos, nunca se dropean
             if (!endServiceEvent->isScheduled()) {
                 startNextService();
             }
             return;
         }
 
-        // ── Paquete de datos normal (kind=0) ─────────────────────────────
+        // kind=0: datos
         Packet* pkt = (Packet*) msg;
 
         if (buffer.getLength() >= bufferMaxSize) {

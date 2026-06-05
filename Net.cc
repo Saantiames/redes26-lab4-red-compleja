@@ -19,7 +19,6 @@ enum CongestionLevel {
 
 struct RouteInfo {
     std::vector<int> gates;
-    std::vector<int> nodeIds;
     CongestionLevel  congestion;
     int              limitCount;
 };
@@ -37,7 +36,7 @@ private:
 
     // ── Registro de emisores que pasan por este nodo ─────────────────────
     // source → routeIdx que usa para llegar al destino
-    std::set<int> knownEmitters;
+    std::map<int, std::set<int>> knownEmitters;
 
     // Último nivel de congestión LOCAL reportado (para detectar cambios)
     // Por gate de salida: gate → último nivel enviado a los emisores
@@ -47,7 +46,6 @@ private:
                       cTopology::Node* current,
                       cTopology::Node* dest,
                       std::vector<int>& gatesPath,
-                      std::vector<int>& nodesPath,
                       std::set<cTopology::Node*>& visited,
                       std::vector<RouteInfo>& result);
 
@@ -101,10 +99,10 @@ void Net::initialize() {
     cTopology::Node* destNode = topo.getNode(dest);
 
     std::vector<RouteInfo> routes;
-    std::vector<int>       gatesPath, nodesPath;
+    std::vector<int>       gatesPath;
     std::set<cTopology::Node*> visited;
 
-    findAllPaths(topo, thisNode, destNode, gatesPath, nodesPath, visited, routes);
+    findAllPaths(topo, thisNode, destNode, gatesPath, visited, routes);
     routeCache[dest] = routes;
     myIAT = appMod->par("interArrivalTime").doubleValue();
 
@@ -121,7 +119,6 @@ void Net::findAllPaths(cTopology& topo,
                        cTopology::Node* current,
                        cTopology::Node* dest,
                        std::vector<int>& gatesPath,
-                       std::vector<int>& nodesPath,
                        std::set<cTopology::Node*>& visited,
                        std::vector<RouteInfo>& result)
 {
@@ -130,7 +127,6 @@ void Net::findAllPaths(cTopology& topo,
     if (current == dest) {
         RouteInfo r;
         r.gates      = gatesPath;
-        r.nodeIds    = nodesPath;
         r.congestion = NONE;
         r.limitCount = 0;
         result.push_back(r);
@@ -144,12 +140,10 @@ void Net::findAllPaths(cTopology& topo,
 
         if (visited.find(neighbor) == visited.end()) {
             gatesPath.push_back(link->getLocalGate()->getIndex());
-            nodesPath.push_back(neighbor->getModule()->getIndex());
 
-            findAllPaths(topo, neighbor, dest, gatesPath, nodesPath, visited, result);
+            findAllPaths(topo, neighbor, dest, gatesPath, visited, result);
 
             gatesPath.pop_back();
-            nodesPath.pop_back();
         }
     }
 
@@ -338,11 +332,10 @@ void Net::handleDataPacket(Packet* pkt) {
 
     // ── Registrar emisor; si es nuevo y hay congestión, avisarle ya ───────
     if (source != myIndex) {
-        bool isNew = (knownEmitters.find(source) == knownEmitters.end());
-        knownEmitters.insert(source);
+        bool isNew = (knownEmitters[gate].find(source) == knownEmitters[gate].end());
+        knownEmitters[gate].insert(source);
 
         if (isNew && currentLevel > NONE) {
-            // Solo notificar al recién llegado con el estado actual
             std::set<int> justNew = { source };
             broadcastCongestionChange(currentLevel, limitCount, routeIdx, justNew);
         }
@@ -351,7 +344,7 @@ void Net::handleDataPacket(Packet* pkt) {
     // ── Si el nivel cambió, notificar a TODOS los emisores registrados ────
     if (currentLevel != lastLevel) {
         lastReportedLevel[gate] = currentLevel;
-        broadcastCongestionChange(currentLevel, limitCount, routeIdx, knownEmitters);
+        broadcastCongestionChange(currentLevel, limitCount, routeIdx, knownEmitters[gate]);
     }
 
     send(pkt, "toLnk$o", gate);

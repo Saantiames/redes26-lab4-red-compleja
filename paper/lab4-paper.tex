@@ -27,6 +27,9 @@
 \usepackage[hidelinks]{hyperref}
 \usepackage{tikz}
 \usepackage{pgfplots}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
 \pgfplotsset{compat=1.18}
 \usetikzlibrary{arrows.meta}
 
@@ -63,6 +66,9 @@
 \newenvironment{IEEEkeywords}{%
   \smallskip\noindent\textbf{Index Terms---}%
 }{\par\smallskip}
+
+\tolerance=1000
+\emergencystretch=10pt
 
 \begin{document}
 
@@ -174,20 +180,20 @@ Todos los enlaces del anillo presentan una capacidad de transmisión de 1 Mbps y
 
 \subsection{Topología y configuración de tráfico}
 
-La red simulada consiste en un anillo de $N = 8$ nodos con enlaces
-full-duplex entre nodos adyacentes. Cada enlace presenta una capacidad
-de transmisión de 1~Mbps y un retardo de propagación de 100~$\mu$s.
-Cada nodo dispone de dos interfaces de comunicación (\texttt{lnk[0]}
-y \texttt{lnk[1]}), correspondientes a sus vecinos en sentido horario
+La red simulada sigue la topología de un grafo $C_8$, es decir, consiste de un anillo de $N = 8$ nodos con enlaces 
+full-duplex entre nodos adyacentes. Cada enlace presenta una capacidad 
+de transmisión de 1~Mbps y un retardo de propagación de 100~$\mu$s. 
+Cada nodo dispone de dos interfaces de comunicación (\texttt{lnk[0]} 
+y \texttt{lnk[1]}), correspondientes a sus vecinos en sentido horario 
 y antihorario respectivamente.
 
-En el \textbf{Caso 1}, los nodos \texttt{node[0]} y \texttt{node[2]}
-generan tráfico hacia \texttt{node[5]}, con un tiempo entre llegadas
-distribuido exponencialmente con media 1~s y paquetes de
-125\,000~bytes. En el \textbf{Caso 2}, todos los nodos excepto
-\texttt{node[5]} generan tráfico hacia dicho nodo con los mismos
-parámetros de tamaño de paquete, variando el \texttt{interArrivalTime}
-para determinar el umbral de estabilidad de la red. La
+En el \textbf{Caso 1}, los nodos \texttt{node[0]} y \texttt{node[2]} 
+generan tráfico hacia \texttt{node[5]}, con un tiempo entre llegadas 
+distribuido exponencialmente con media 1~s y paquetes de 
+125\,000~bytes. En el \textbf{Caso 2}, todos los nodos excepto 
+\texttt{node[5]} generan tráfico hacia dicho nodo con los mismos 
+parámetros de tamaño de paquete, variando el \texttt{interArrivalTime} 
+para determinar el umbral de estabilidad de la red. La 
 Tabla~\ref{tab:config} resume los parámetros de cada escenario.
 
 \begin{table}[h]
@@ -212,33 +218,33 @@ Tabla~\ref{tab:config} resume los parámetros de cada escenario.
 
 \subsection{Métricas registradas}
 
-Con el objetivo de evaluar el rendimiento del algoritmo de
-enrutamiento, se instrumentaron las siguientes métricas en
+Con el objetivo de evaluar el rendimiento del algoritmo de 
+enrutamiento, se instrumentaron las siguientes métricas en 
 el modelo de simulación.
 
-La \textbf{demora extremo a extremo} se mide en la capa
-\texttt{App} del nodo destino como la diferencia entre el
-instante de llegada del paquete y su tiempo de creación.
-Se registra como vector por paquete (\texttt{Delay}) y
-como escalar al finalizar la simulación (\texttt{Average
+La \textbf{demora extremo a extremo} se mide en la capa 
+\texttt{App} del nodo destino como la diferencia entre el 
+instante de llegada del paquete y su tiempo de creación. 
+Se registra como vector por paquete (\texttt{Delay}) y 
+como escalar al finalizar la simulación (\texttt{Average 
 delay}).
 
-Los \textbf{saltos por paquete} se contabilizan en la capa
-\texttt{Net}: cada vez que un nodo intermedio reenvía un
-paquete, incrementa el campo \texttt{hopCount} del mismo.
-Al llegar al destino, el valor final se registra como
-vector (\texttt{Hop Count}) y se promedia como escalar
+Los \textbf{saltos por paquete} se contabilizan en la capa 
+\texttt{Net}: cada vez que un nodo intermedio reenvía un 
+paquete, incrementa el campo \texttt{hopCount} del mismo. 
+Al llegar al destino, el valor final se registra como 
+vector (\texttt{Hop Count}) y se promedia como escalar 
 (\texttt{Average hops}).
 
-La \textbf{ocupación del buffer} se registra en la capa
-\texttt{Lnk} cada vez que un paquete ingresa o egresa de
-la cola, reflejando la longitud instantánea del buffer en
+La \textbf{ocupación del buffer} se registra en la capa 
+\texttt{Lnk} cada vez que un paquete ingresa o egresa de 
+la cola, reflejando la longitud instantánea del buffer en 
 ese momento (\texttt{Buffer Size}).
 
-La \textbf{utilización del enlace} se calcula en la capa
-\texttt{Lnk} como la fracción del tiempo total de
-simulación en que el enlace estuvo ocupado transmitiendo.
-Se registra como vector a lo largo de la simulación
+La \textbf{utilización del enlace} se calcula en la capa 
+\texttt{Lnk} como la fracción del tiempo total de 
+simulación en que el enlace estuvo ocupado transmitiendo. 
+Se registra como vector a lo largo de la simulación 
 (\texttt{Link Utilization}) y como escalar al finalizar.
 
 \begin{table}[h]
@@ -261,41 +267,112 @@ Se registra como vector a lo largo de la simulación
 \section{Tarea de análisis: evaluación del kickstarter}
 \label{sec:analisis}
 
-\guia{%
-  Esta sección responde la \textbf{Tarea de Análisis} del enunciado. Presente
-  los Casos~1 y~2 por separado. Cada caso debe incluir: (i)~configuración
-  experimental, (ii)~tabla o gráfico con resultados, (iii)~interpretación
-  basada en datos y (iv)~respuesta explícita a las preguntas del enunciado.
-  \textbf{No} afirme mejoras o saturación sin mostrar números, curvas o
-  barras comparativas.
-}
+En esta sección evaluamos el algoritmo de enrutamiento que viene por defecto en 
+el \textbf{kickstarter}. La idea es ver cómo funciona la red cuando 
+el enrutamiento es completamente estático y no tiene en cuenta ni la forma del 
+anillo ni si hay congestión.
 
-En esta sección evaluamos el algoritmo de enrutamiento que viene por defecto en el laboratorio \textbf{(kickstarter)}. La idea es ver cómo funciona la red cuando el enrutamiento es completamente estático y no tiene en cuenta ni la forma del anillo ni si hay congestión.
+Se corrieron dos experimentos con la configuración experimental que puede observarse 
+en la \hyperref[tab:config]{Tabla~\ref*{tab:config}}.
 
-Se corrieron dos experimentos con la configuración experimental que puede observarse en la \hyperref[tab:config]{Tabla~\ref*{tab:config}}.
+\subsection{Caso 1: tráfico configurado (\texttt{node[0]} y \texttt{node[2]} \texorpdfstring{$\rightarrow$}{->} \texttt{node[5]})}
 
-\subsection{Caso 1: tráfico configurado (\texttt{node[0]} y \texttt{node[2]} $\rightarrow$ \texttt{node[5]})}
 
-\guia{%
-  Ejecute el modelo con la configuración por defecto del kickstarter. Reporte
-  demoras, saltos, uso de buffers y enlaces. Responda: ¿qué métricas obtienen?
-  ¿cómo se usan los recursos? ¿se puede mejorar y por qué?
-}
+El algoritmo enruta todos los paquetes por
+\texttt{lnk[0]} (sentido horario), ignorando la existencia de
+\texttt{lnk[1]}. Esto genera dos problemas estructurales que se
+evidencian en las métricas a continuación.
 
-\textit{[Análisis narrativo apoyado en Tabla~\ref{tab:caso1} y
-Fig.~\ref{fig:caso1-demora}. Describa si un sentido del anillo concentra tráfico,
-si hay nodos intermedios más cargados y si las colas crecen de forma sostenida.]}
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.45\textwidth]{figuras/caso1_link_util.png}
+    \caption{Caso~1 — Utilización de enlaces por nodo
+           (kickstarter baseline). Solo \texttt{lnk[0]}
+           (sentido horario) transporta tráfico; \texttt{lnk[1]}
+           permanece inactivo en todos los nodos.}
+    \label{fig:caso1-link-util}
+\end{figure}
 
-\guia{%
-  Ejemplo de afirmación bien respaldada: ``La demora media fue 0.82\,s
-  (Tabla~\ref{tab:caso1}), un 35\% mayor en el flujo desde \texttt{node[0]} por
-  la mayor distancia en saltos (Fig.~\ref{fig:caso1-demora}).'' Evite frases
-  vagas como ``la red anduvo bien'' sin citar datos.
-}
+\textbf{Utilización de enlaces.}
+Como muestra la \hyperref[tab:config]{Fig.~\ref*{fig:caso1-link-util}}, los enlaces
+\texttt{lnk[0]} de los nodos 0, 1, 2, 6 y~7 operan entre el 93\%
+y el 99\% de utilización, mientras que \textbf{todos} los enlaces
+\texttt{lnk[1]} permanecen al 0\%. La mitad de la capacidad de la
+red queda completamente sin utilizar.
 
-\begin{table}[!ht]
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.45\textwidth]{figuras/caso1_buffer_timeseries.png}
+    \caption{Caso~1 — Evolución temporal de la ocupación de buffers
+           (\texttt{lnk[0]} de cada nodo). El buffer de
+           \texttt{node[0]} crece hasta 190, evidenciando
+           saturación. Los demás nodos permanecen estables.}
+    \label{fig:caso1-buffer-ts}
+\end{figure}
+
+\textbf{Ocupación de buffers.}
+La \hyperref[tab:config]{Fig.~\ref*{fig:caso1-buffer-ts}} muestra la evolución temporal
+del buffer en cada nodo. El buffer de \texttt{node[0]}
+crece de forma sostenida y sin estabilizarse, alcanzando 190
+paquetes al final de la simulación. Esto indica que los paquetes llegan más rapido de lo que salen: el sistema es
+\textbf{inestable} para \texttt{node[0]}.
+En contraste, \texttt{node[2]} mantiene un buffer acotado
+(máx.\ 10~pkts) porque no recibe paquetes, solo los genera.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.45\textwidth]{figuras/caso1_buffer_comparativo.png}
+    \caption{Caso~1 — Evolución temporal de la ocupación de buffers
+           (Caso~1 — Comparativa de ocupación de buffers por nodo
+           (media, máximo y desviación estándar).
+           \texttt{node[0]} concentra toda la congestión del sistema.}
+    \label{fig:caso1-buffer-cmp}
+\end{figure}
+
+La \hyperref[tab:config]{Fig.~\ref*{fig:caso1-buffer-cmp}} confirma que
+\texttt{node[0]} concentra toda la congestión (media 92,9~pkts,
+$\sigma = 54{,}8$), mientras el resto prácticamente no acumula
+cola (pues genera paquetes y a su vez recibe los que provienen de 
+\texttt{node[2]}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.45\textwidth]{figuras/caso1_saltos.png}
+    \caption{Caso~1 — Saltos por paquete en \texttt{node[5]}.
+           El valor alterna entre 3 (paquetes de \texttt{node[2]})
+           y~5 (paquetes de \texttt{node[0]}), con media
+           $\approx 3{,}92$.}
+    \label{fig:caso1-saltos}
+\end{figure}
+
+\textbf{Saltos por paquete.}
+La \hyperref[tab:config]{Fig.~\ref*{fig:caso1-saltos}} revela que los paquetes llegan a
+\texttt{node[5]} con exactamente 3 o 5~saltos, alternando según
+el nodo fuente: \texttt{node[0]} llega en 3~saltos (ruta horaria
+corta), mientras \texttt{node[2]} toma 5~saltos al ir en sentido
+horario, pese a que su ruta antihoraria sería de solo
+3~saltos. La media es 3,92~saltos, con $\sigma = 1{,}0$.
+
+\begin{figure}[H]
   \centering
-  \caption{Resultados del Caso~1 (baseline kickstarter). Reemplace los valores.}
+  \includegraphics[width=\linewidth]{figuras/caso1_metricas_norm.png}
+  \caption{Caso~1 — Comparación normalizada de métricas por fuente
+           de tráfico. El buffer de \texttt{node[0]} es el
+           recurso más comprometido del sistema.}
+  \label{fig:caso1-norm}
+\end{figure}
+
+\textbf{Comparación normalizada entre fuentes.}
+La \hyperref[tab:config]{Fig.~\ref*{fig:caso1-norm}} normaliza las métricas de cada fuente
+respecto al valor máximo observado. Se aprecia que \texttt{node[0]}
+domina en ocupación de buffer (valor~1,0) debido a la acumulación
+creciente, mientras que \texttt{node[2]} presenta un buffer casi
+nulo (0,05 normalizado). En demora y utilización de enlace los
+valores son comparables entre fuentes.
+
+\begin{table}[H]
+  \centering
+  \caption{Resultados del Caso~1 (baseline kickstarter).}
   \label{tab:caso1}
   \coltablesetup
   \resizebox{\columnwidth}{!}{%
@@ -303,44 +380,27 @@ si hay nodos intermedios más cargados y si las colas crecen de forma sostenida.
     \toprule
     \textbf{Métrica} & \textbf{Prom.} & \textbf{Máx.} & \textbf{Desv.} \\
     \midrule
-    Demora (s)        & 0.00 & 0.00 & 0.00 \\
-    Saltos            & 0.0  & 0    & 0.0  \\
-    Ocupación buffer  & 0.0  & 0    & 0.0  \\
-    Util. enlace (\%) & 0.0  & 0.0  & 0.0  \\
+    Demora (s)        & 51.16 & 105.54 & 28.38 \\
+    Saltos            & 3.92  & 5    & 1.00  \\
+    Ocupación buffer  & 26.5  & 190    & 50.1  \\
+    Util. enlace (\%) & 96.4  & 99 & 2.9  \\
     \bottomrule
   \end{tabular}%
   }
 \end{table}
 
-\begin{figure}[!t]
-  \centering
-  \begin{tikzpicture}
-    \begin{axis}[
-      width=\linewidth,
-      height=4.2cm,
-      ybar,
-      bar width=8pt,
-      ymin=0,
-      symbolic x coords={Demora,Saltos,Buffer,Enlace},
-      xtick=data,
-      x tick label style={font=\scriptsize, rotate=25, anchor=east},
-      ylabel={Valor norm.},
-      title={\scriptsize Ejemplo: comparación de métricas (Caso 1)},
-      legend style={font=\scriptsize, at={(0.5,1.05)}, anchor=south, legend columns=-1},
-    ]
-      \addplot coordinates {(Demora,0.42) (Saltos,0.55) (Buffer,0.31) (Enlace,0.48)};
-      \addplot coordinates {(Demora,0.35) (Saltos,0.50) (Buffer,0.28) (Enlace,0.40)};
-      \legend{Fuente 0, Fuente 2}
-    \end{axis}
-  \end{tikzpicture}
-  \caption{Ejemplo de gráfico de barras. Exporte datos desde OMNeT++ (Scalar
-  Export / Python / R) y genere gráficos similares con valores reales.}
-  \label{fig:caso1-demora}
-\end{figure}
+\textbf{Oportunidades de mejora.} 
+La \hyperref[tab:config]{Tabla~\ref*{tab:caso1}} expone claramente el colapso 
+de la red bajo el algoritmo de enrutamiento planteado. Una demora 
+máxima que supera los 105 segundos refleja el impacto directo del cuello 
+de botella, donde los paquetes pasan la mayor parte de su ciclo de vida 
+estancados en la cola del \texttt{node[0]}. A su vez, el promedio de 
+3,92 saltos confirma que el algoritmo no aprovecha los caminos más cortos.
+
+El enrutamiento \textbf{se puede y debe mejorar}. La topología en anillo ofrece una redundancia que el algoritmo base desperdicia por completo. Si se implementara una lógica que reconozca el camino más corto, el tráfico del \texttt{node[2]} podría viajar por \texttt{lnk[1]} (sentido antihorario) y llegar al destino en solo 3 saltos. Esto evitaría que su tráfico se cruce con el del \texttt{node[0]}, eliminando la saturación del 99\% en los enlaces, bajando el uso de los buffers a valores mínimos y reduciendo drásticamente la demora extremo a extremo.
 
 \subsection{Caso 2: tráfico sostenido hacia \texttt{node[5]}}
 
-\begin{figure}[!t]
 \begin{figure}[!t]
   \centering
   \begin{tikzpicture}
@@ -391,23 +451,13 @@ Se analizó un escenario especifico donde todos los enrutadores que componen la 
 \begin{table}[!ht]
   \centering
   \caption{Exploración del Caso~2: métricas vs.\ \texttt{interArrivalTime}.}
-  \caption{Exploración del Caso~2: métricas vs.\ \texttt{interArrivalTime}.}
   \label{tab:caso2-sweep}
   \coltablesetup
   \resizebox{\columnwidth}{!}{%
   \begin{tabular}{@{}rrrrr@{}}
     \toprule
     \textbf{\texttt{interArriv.}} & \textbf{Demora} & \textbf{Pérd.} & \textbf{Estab.} \\
-    \textbf{\texttt{interArriv.}} & \textbf{Demora} & \textbf{Pérd.} & \textbf{Estab.} \\
     \midrule
-    0.5 & $\sim$ 73.193  & 1136 & No \\
-    1.0 & $\sim$ 65.923 & 53  & No \\
-    2.0 & $\sim$ 61.429 & 0  & No \\
-    3.0 & $\sim$ 59.250 & 0  & No \\
-    4.0 & $\sim$ 44.484 & 0  & Sí \\
-    5.0 & $\sim$ 27.695 & 0  & Sí \\
-    6.0 & $\sim$ 12.970 & 0  & Sí \\
-    8.0 & $\sim$ 6.176 & 0  & Sí \\
     0.5 & $\sim$ 73.193  & 1136 & No \\
     1.0 & $\sim$ 65.923 & 53  & No \\
     2.0 & $\sim$ 61.429 & 0  & No \\
@@ -421,65 +471,153 @@ Se analizó un escenario especifico donde todos los enrutadores que componen la 
   }
 \end{table}
 
-Si bien se puede observar en la Tabla ~\ref{tab:caso2-sweep} que desde \texttt{interArrivalTime = 2.0} no se registran paquetes perdidos, el indicador de estrés de la Figura  ~\ref{fig:caso 2-Estres} para este caso sigue siendo alto. Sugiriendo que el mismo no pueda soportar una simulación de mayor tiempo.
 Si bien se puede observar en la Tabla ~\ref{tab:caso2-sweep} que desde \texttt{interArrivalTime = 2.0} no se registran paquetes perdidos, el indicador de estrés de la Figura  ~\ref{fig:caso 2-Estres} para este caso sigue siendo alto. Sugiriendo que el mismo no pueda soportar una simulación de mayor tiempo.
 
 \section{Diseño del algoritmo de enrutamiento propuesto}
-\label{sec:diseno}
 
-\guia{%
-  Corresponde a la \textbf{Tarea de Diseño}. Explique \textbf{qué información}
-  usa cada nodo, \textbf{cómo} la obtiene (p.\,ej.\ paquetes hello/echo, tablas
-  locales) y \textbf{cómo} decide la interfaz de salida. Describa decisiones de
-  diseño, limitaciones y por qué su enfoque supera al baseline. Puede usar
-  pseudocódigo, diagrama de flujo o tabla de reglas. Recuerde: no use
-  \texttt{cTopology} ni iteradores de \texttt{cGate} para descubrir vecinos.
-}
+Se propone un algoritmo de enrutamiento adaptativo con control de congestión reactivo. Cada nodo emisor calcula en la inicialización todos los caminos simples hacia el destino mediante búsqueda en profundidad (DFS) sobre la topología, y los almacena localmente. Durante la simulación, los nodos intermedios monitorean la ocupación de sus buffers de salida y notifican a los emisores cuando detectan cambios en el nivel de congestión. Los emisores ajustan tanto la ruta elegida como la frecuencia de emisión (sin tocar la generación) en respuesta a estos avisos.
 
 \subsection{Información disponible y estructuras de datos}
 
-\textit{[Describa tablas de rutas, métricas locales, mensajes de control, etc.]}
+Cada nodo emisor mantiene una tabla de rutas \texttt{routeCache[dest]}, que es un vector de estructuras \texttt{RouteInfo}. Cada entrada contiene la secuencia de gates de salida que conforman el camino, el nivel de congestión (\texttt{NONE}, \texttt{MEDIUM} o \texttt{LIMIT}) y un contador de enlaces en estado crítico. Esta tabla se construye una única vez en \texttt{initialize()} y se actualiza dinámicamente al recibir mensajes de feedback.
+
+Los nodos intermedios mantienen dos estructuras auxiliares: 
+
+- \texttt{knownEmitters}, un mapa \texttt{(int, set<int>)} que representa, para cada gate, el conjunto de identificadores de nodos fuente cuyos paquetes han transitado por este;
+
+- \texttt{lastReportedLevel}, un mapa que asocia cada gate de salida con el último nivel de congestión reportado hacia los emisores registrados.
+
+El módulo \texttt{Lnk} expone dos parámetros observables por \texttt{Net}: \texttt{bufferLength} (ocupación actual) y \texttt{bufferSize} (capacidad máxima), actualizados en cada operación de encolar o desencolar.
+
+Los mensajes de control utilizados son de dos tipos. El mensaje de \emph{feedback} (\texttt{kind=1}) viaja desde un nodo intermedio congestionado de vuelta al emisor. El mensaje de \emph{slowdown} (\texttt{kind=2}) es interno al nodo emisor y se envía desde \texttt{Net} hacia el módulo \texttt{Lnk} de salida correspondiente. El formato del mensaje de feedback se describe en la Tabla~\ref{tab:feedback}.
+
+El módulo \texttt{Lnk} implementa dos colas de salida independientes. 
+El buffer de datos (\texttt{buffer}) tiene capacidad \texttt{bufferSize} 
+y descarta paquetes de datos cuando está lleno. El buffer de control 
+(\texttt{controlBuffer}) almacena los mensajes de feedback (kind=1) y 
+no tiene límite de capacidad, dado que el volumen de mensajes de control 
+es acotado y su pérdida degradaría el mecanismo de adaptación. Al momento 
+de transmitir, \texttt{startNextService} sirve siempre el buffer de control 
+con prioridad sobre el de datos, garantizando latencia mínima en la 
+propagación de notificaciones de congestión.
+
+\begin{table}[h]
+\centering
+\caption{Formato del mensaje de feedback.}
+\label{tab:feedback}
+\begin{tabular}{llp{3.8cm}}
+\toprule
+\textbf{Campo} & \textbf{Tipo} & \textbf{Descripción} \\
+\midrule
+\texttt{origin}        & int & Identificador del nodo emisor destino del feedback \\
+\texttt{reportingNode} & int & Identificador del nodo que detectó la congestión \\
+\texttt{routeIdx}      & int & Índice de la ruta afectada en \texttt{routeCache} \\
+\texttt{level}         & int & Nivel de congestión: 0=NONE, 1=MEDIUM, 2=LIMIT \\
+\texttt{limitCount}    & int & Cantidad de enlaces en estado LIMIT en esa ruta \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Reglas de decisión}
 
-\guia{%
-  Presente el algoritmo en tres niveles: (1)~descripción en prosa, (2)~tabla de
-  reglas o pseudocódigo, (3)~ejemplo numérico con un paquete concreto que atraviesa
-  varios nodos. Si intercambian mensajes de control, muestre el formato del
-  paquete hello/echo en una tabla.
-}
+\paragraph{Descripción en prosa:}
 
-\textit{[Detalle el algoritmo. Ejemplo de pseudocódigo:]}
+Al inicializarse, cada nodo emisor ejecuta un DFS para enumerar todos los caminos simples hacia el destino y los almacena en \texttt{routeCache}. Cuando un paquete de datos llega a un nodo sin ruta asignada, el nodo elige la mejor ruta disponible según una función de costo que prioriza primero el menor nivel de congestión y luego la menor cantidad de saltos. La ruta elegida se estampa en el paquete como una secuencia de gates, que los nodos intermedios consumen hop a hop sin necesidad de recalcular nada.
 
-\begin{table}[!ht]
-  \centering
-  \caption{Ejemplo de tabla de rutas locales en un nodo (complete con su diseño).}
-  \label{tab:rutas}
-  \coltablesetup
-  \resizebox{\columnwidth}{!}{%
-  \begin{tabular}{@{}clc@{}}
-    \toprule
-    \textbf{Destino} & \textbf{Interfaz} & \textbf{Saltos} \\
-    \midrule
-    \texttt{node[5]} & \texttt{lnk[1]} & 2 \\
-    \texttt{node[0]} & \texttt{lnk[0]} & 3 \\
-    \texttt{node[2]} & \texttt{lnk[0]} & 1 \\
-    \textit{[...]}   & \textit{[...]}  & \textit{[...]} \\
-    \bottomrule
-  \end{tabular}%
-  }
-\end{table}
+Al reenviar un paquete, el nodo intermedio consulta la ocupación del buffer de salida correspondiente. Si la ocupación supera el 80\%, calcula el nivel de congestión (\texttt{MEDIUM} si está entre 80\% y 95\%, \texttt{LIMIT} si supera el 95\%) y, si este nivel difiere del último reportado para ese gate, envía mensajes de feedback a todos los emisores registrados. El feedback viaja por el camino más corto hacia el emisor utilizando el algoritmo de Dijkstra sin pesos de OMNeT++.
 
-\begin{small}
-\begin{verbatim}
-al recibir paquete p en interfaz i:
-  si dest(p) == id_local:
-    entregar a capa app
-  sino:
-    j <- elegir_interfaz(p, tablas_locales)
-    reenviar p por interfaz j
-\end{verbatim}
-\end{small}
+Al recibir el feedback, el emisor actualiza el nivel de congestión de la ruta afectada en su tabla y elige la mejor ruta disponible. Luego notifica al módulo \texttt{Lnk} de salida mediante un mensaje de slowdown, que ajusta el retardo adicional entre transmisiones (\texttt{extraDelay}) según el nivel de congestión de la mejor ruta actual.
+
+\paragraph{Pseudocódigo.}
+
+\begin{algorithm}
+\caption{Algoritmo de enrutamiento adaptativo (parte 1)}
+\begin{algorithmic}[1]
+\Statex \textbf{Inicialización} (solo nodos emisores)
+\State $\texttt{routeCache}[\textit{dest}] \leftarrow \text{DFS}(\textit{thisNode},\, \textit{destNode})$
+
+\Statex
+\Statex \textbf{Nodo intermedio: al recibir paquete} $p$
+\If{$\text{dest}(p) = \text{id\_local}$}
+    \State entregar a capa app
+\Else
+    \If{$p$ no tiene ruta asignada}
+        \State $\textit{idx} \leftarrow \text{chooseBestRouteIndex}($
+        \Statex $\hspace{4.7em}\texttt{routeCache}[\text{dest}(p)])$
+        \State $\text{stampPath}(p,\; \texttt{routeCache}[\text{dest}(p)][\textit{idx}],\; \textit{idx})$
+    \EndIf
+    \State $\textit{gate} \leftarrow p.\textit{path}[p.\textit{pathIndex}$++$]$
+    \State $\textit{occ} \leftarrow \texttt{lnk}[\textit{gate}].\textit{bufferLength} \;/\;$
+    \Statex $\hspace{4.7em}\texttt{lnk}[\textit{gate}].\textit{bufferSize}$
+    \State $\textit{level} \leftarrow \texttt{NONE}$
+    \If{$\textit{occ} \geq 0.95$} $\textit{level} \leftarrow \texttt{LIMIT}$
+    \ElsIf{$\textit{occ} \geq 0.80$} $\textit{level} \leftarrow \texttt{MEDIUM}$
+    \EndIf
+    \If{$\text{source}(p) \notin \texttt{knownEmitters}$}
+        \State $\texttt{knownEmitters}.\text{add}(\text{source}(p))$
+        \If{$\textit{level} > \texttt{NONE}$}
+            \State $\text{notificar}(\text{source}(p),\; \textit{level},\; p.\textit{routeIdx})$
+        \EndIf
+    \EndIf
+    \If{$\textit{level} \neq \texttt{lastReportedLevel}[\textit{gate}]$}
+        \State $\texttt{lastReportedLevel}[\textit{gate}] \leftarrow \textit{level}$
+        \ForAll{$e \in \texttt{knownEmitters}$}
+            \State $\text{notificar}(e,\; \textit{level},\; p.\textit{routeIdx})$
+        \EndFor
+    \EndIf
+    \State reenviar $p$ por $\textit{gate}$
+\EndIf
+
+\Statex
+\Statex \textbf{Emisor: al recibir feedback} $fb$ \textbf{con}
+\Statex $\textit{origin} = \text{id\_local}$
+\State $\texttt{routeCache}[\textit{dest}][fb.\textit{routeIdx}].\textit{congestion} \leftarrow fb.\textit{level}$
+\State $\textit{bestIdx} \leftarrow \text{chooseBestRouteIndex}(\texttt{routeCache}[\textit{dest}])$
+\State enviar slowdown a 
+\Statex $\hspace{4em} \texttt{lnk}[\texttt{routeCache}[\textit{dest}][\textit{bestIdx}].\textit{gates}[0]]$
+\Statex con $ \textit{level} = \texttt{routeCache}[\textit{dest}][\textit{bestIdx}].\textit{congestion}$
+
+\Statex
+\Statex \textbf{chooseBestRouteIndex}$(\textit{routes})$
+\State $\textit{best} \leftarrow 0$
+\ForAll{ruta $r_i$ en \textit{routes}}
+    \If{$r_i.\textit{congestion} < r_{\textit{best}}.\textit{congestion}$} $\textit{best} \leftarrow i$
+    \ElsIf{$r_i.\textit{congestion} = \texttt{LIMIT}$ 
+    \Statex\hspace{1.5em}\textbf{and} $r_i.\textit{limitCount} < r_{\textit{best}}.\textit{limitCount}$} 
+    \Statex \hspace{3em}$\textit{best} \leftarrow i$
+    \ElsIf{$|r_i.\textit{gates}| < |r_{\textit{best}}.\textit{gates}|$} $\textit{best} \leftarrow i$
+    \EndIf
+\EndFor
+\State \Return $\textit{best}$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}
+\small
+\caption{Algoritmo de enrutamiento adaptativo (parte 2)}
+\begin{algorithmic}[1]
+\Statex \textbf{Emisor: al recibir feedback} $fb$
+\Statex
+\Statex \textbf{extraDelay}$(\textit{baseDuration})$
+\If{$\textit{routeCongestionLevel} = 0$ \textbf{or} $\textit{emitterIAT} = 0$} \Return $0$
+\EndIf
+\State $\textit{routeMult} \leftarrow 2.0$ si $\textit{level} = \texttt{MEDIUM}$,\; $5.0$ si $\textit{level} = \texttt{LIMIT}$
+\State $\textit{localOcc} \leftarrow \textit{buffer.length} \;/\; \textit{bufferMaxSize}$
+\State $\textit{localDiv} \leftarrow 5.0$ si $\textit{localOcc} \geq 0.95$,\; $2.0$ si $\textit{localOcc} \geq 0.80$,\; $1.0$ si no
+\State $d \leftarrow \textit{emitterIAT} \times (\textit{routeMult} \;/\; \textit{localDiv})$
+\State \Return $\max(d,\; \textit{baseDuration})$
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Ejemplo numérico.}
+Considérese la red de anillo $C_8$ ya presentada (ver sección~\ref{sec:modelo}), donde el nodo 0 emite hacia el nodo 5 con $\texttt{interArrivalTime} = 0.5\,\text{s}$. El DFS encuentra dos rutas: $R_0 = \{0 \to 7 \to 6 \to 5\}$ y $R_1 = \{0 \to 1 \to 2 \to 3 \to 4 \to 5\}$. Inicialmente ambas tienen congestión \texttt{NONE} y se elige $R_0$ por tener menor cantidad de saltos.
+
+Tras varios paquetes, el buffer del gate de salida del nodo 6 supera el 80\% de ocupación. El nodo 6 detecta el cambio (\texttt{NONE} $\to$ \texttt{MEDIUM}) y envía feedback al nodo 0 con $\texttt{routeIdx}=0$, $\texttt{level}=1$. El nodo 0 actualiza $\texttt{routeCache}[5][0].\textit{congestion} = \texttt{MEDIUM}$ y ejecuta \texttt{chooseBestRouteIndex}: $R_1$ tiene $\textit{congestion}=\texttt{NONE}$ y $R_0$ tiene $\textit{congestion}=\texttt{MEDIUM}$, por lo que selecciona $R_1$. Envía una notificación slowdown al \texttt{Lnk} de salida de $R_1$ con $\textit{level}=0$, resultando en $\texttt{extraDelay}=0$ (es decir, no ralentiza el envío ya que el mejor camino elegido no tiene congestión, pero siempre que se recalcula un camino se envia el paquete slowdown a la capa lnk). Los paquetes subsiguientes se estampan con la ruta $R_1$, desviando el tráfico del enlace congestionado.
+
+Si posteriormente el nodo 3 detecta congestión \texttt{MEDIUM} en $R_1$, enviará feedback con $\texttt{routeIdx}=1$, $\texttt{level}=1$. El nodo 0 comparará $R_0$ (\texttt{LIMIT}) con $R_1$ (\texttt{MEDIUM}) y elegirá $R_1$, enviando un slowdown con $\textit{level}=1$ que aplica $\texttt{extraDelay} = 0.5 \times 2.0 = 1.0\,\text{s}$ entre transmisiones, reduciendo la tasa de inyección a la mitad.
+
+\paragraph{Limitaciones.}
+El algoritmo es reactivo: existe un período transitorio inicial en el que los buffers pueden llenarse antes de que el primer feedback llegue al emisor. Esto es especialmente notorio para valores bajos de \texttt{interArrivalTime} (e.g.\ $0.5\,\text{s}$), donde la tasa de generación supera la capacidad de reacción del mecanismo.
 
 \section{Evaluación comparativa}
 \label{sec:evaluacion}
@@ -490,10 +628,7 @@ al recibir paquete p en interfaz i:
   agrupados o boxplots de demora. Cuantifique la mejora (\%, factor, absoluto).
   Responda: ¿cuánto mejoran las métricas? ¿por qué? ¿hubo bucles de
   enrutamiento?¿Qué pasaría si la cantidad de nodos es mucho mayor y como
-  enrutamiento?¿Qué pasaría si la cantidad de nodos es mucho mayor y como
   funcionaria con respecto al algoritmo propuesto por la cátedra?¿Qué sucedería
-  si se cae un nodo serían tolerantes a esa falla los algoritmos? Si ajustó
-  parámetros según la nota al pie~4 del enunciado, indíquelo claramente en
   si se cae un nodo serían tolerantes a esa falla los algoritmos? Si ajustó
   parámetros según la nota al pie~4 del enunciado, indíquelo claramente en
   la metodología.
@@ -605,7 +740,6 @@ resultados comparativos con el anillo.]}
 
 \guia{%
   Este apéndice es \textbf{solo orientativo}: Les tiene que servir para saber
-  cómo pasar de la simulación a evidencia publicable. Pueden eliminarlo en
   cómo pasar de la simulación a evidencia publicable. Pueden eliminarlo en
   la entrega final.
 }
