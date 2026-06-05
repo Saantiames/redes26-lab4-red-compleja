@@ -25,59 +25,42 @@ Define_Module(App);
 
 #endif /* APP */
 
-App::App() {
-}
-
-App::~App() {
-}
+App::App() {}
+App::~App() {}
 
 void App::initialize() {
-
-    // If interArrivalTime for this node is higher than 0
-    // initialize packet generator by scheduling sendMsgEvent
     if (par("interArrivalTime").doubleValue() != 0) {
         sendMsgEvent = new cMessage("sendEvent");
         scheduleAt(par("interArrivalTime"), sendMsgEvent);
     }
-
-    // Initialize statistics
     delayStats.setName("TotalDelay");
     delayVector.setName("Delay");
 }
 
 void App::finish() {
-    // Record statistics
     recordScalar("Average delay", delayStats.getMean());
     recordScalar("Number of packets", delayStats.getCount());
 }
 
 void App::handleMessage(cMessage *msg) {
 
-    // if msg is a sendMsgEvent, create and send new packet
     if (msg == sendMsgEvent) {
-        // create new packet
-        Packet *pkt = new Packet("packet",this->getParentModule()->getIndex());
+        // Crear paquete con origen marcado
+        int myIndex = getParentModule()->getIndex();
+        Packet *pkt = new Packet("packet", 0);
         pkt->setByteLength(par("packetByteSize"));
-        pkt->setSource(this->getParentModule()->getIndex());
+        pkt->setSource(myIndex);
         pkt->setDestination(par("destination"));
         pkt->setHopCount(0);
 
-        // send to net layer
         send(pkt, "toNet$o");
 
-        // compute the new departure time and schedule next sendMsgEvent
-        simtime_t departureTime = simTime() + par("interArrivalTime");
-        scheduleAt(departureTime, sendMsgEvent);
+        scheduleAt(simTime() + par("interArrivalTime"), sendMsgEvent);
 
-    }
-    // else, msg is a packet from net layer
-    else {
-        // compute delay and record statistics
+    } else {
         simtime_t delay = simTime() - msg->getCreationTime();
         delayStats.collect(delay);
         delayVector.record(delay);
-        // delete msg
-        delete (msg);
+        delete(msg);
     }
-
 }

@@ -8,10 +8,11 @@
 using namespace omnetpp;
 
 class Lnk: public cSimpleModule {
-private:
+public:
     cQueue buffer;
+
+private:
     cMessage *endServiceEvent;
-    simtime_t serviceTime;
     cOutVector bufferSizeVector;
     cOutVector linkUtilVector;
     simtime_t busyTime;
@@ -19,6 +20,14 @@ private:
     int bufferMaxSize;
     int droppedPackets;
     cOutVector droppedPacketsVector;
+
+    // Slowdown recibido desde Net
+    int       routeCongestionLevel;  // 0/1/2
+    simtime_t emitterIAT;
+
+    simtime_t extraDelay(simtime_t baseDuration) const;
+    void startNextService();
+
 public:
     Lnk();
     virtual ~Lnk();
@@ -42,13 +51,17 @@ Lnk::~Lnk() {
 
 void Lnk::initialize() {
     endServiceEvent = new cMessage("endService");
+    buffer.setName("buffer");
     bufferSizeVector.setName("Buffer Size");
     linkUtilVector.setName("Link Utilization");
     droppedPacketsVector.setName("Dropped Packets");
-    busyTime = 0;
-    lastServiceStart = 0;
-    bufferMaxSize = par("bufferSize");  // parámetro del .ned
-    droppedPackets = 0;
+    busyTime             = 0;
+    lastServiceStart     = 0;
+    bufferMaxSize        = par("bufferSize");
+    droppedPackets       = 0;
+    routeCongestionLevel = 0;
+    emitterIAT           = 0;
+    par("bufferLength")  = 0;
 }
 
 void Lnk::finish() {
@@ -57,40 +70,143 @@ void Lnk::finish() {
     recordScalar("Dropped Packets", droppedPackets);
 }
 
+simtime_t Lnk::extraDelay(simtime_t baseDuration) const {
+    if (routeCongestionLevel == 0 || emitterIAT == 0) return SimTime(0);
+
+    // Solo aplicar slowdown si este Lnk pertenece al nodo generador
+    // asi que si no es generador, cortamos
+    cModule* appMod = getParentModule()->getSubmodule("app");
+    if (!appMod || appMod->par("interArrivalTime").doubleValue() == 0) {
+        return SimTime(0);
+    }
+
+    // Multiplicador por congestión de ruta
+    double routeMult = (routeCongestionLevel == 1) ? 2.0 : 5.0;
+
+    // Divisor por congestión local del buffer emisor
+    float localOcc = (bufferMaxSize > 0)
+                     ? (float)buffer.getLength() / (float)bufferMaxSize
+                     : 0.0f;
+    double localDiv = 1.0;
+    if      (localOcc >= 0.95f) localDiv = 5.0;
+    else if (localOcc >= 0.80f) localDiv =  2.0;
+
+    simtime_t d = emitterIAT * (routeMult / localDiv);
+    std::cerr << "[LNK] extraDelay called: level=" << routeCongestionLevel
+              << " iat=" << emitterIAT
+              << " appIAT=" << appMod->par("interArrivalTime").doubleValue() << "\n" << std::flush;
+
+    // Piso: nunca menos que el tiempo de transmisión de un paquete
+    return (d < baseDuration) ? baseDuration : d;
+}
+
+// startNextService — saca el próximo mensaje del buffer y lo despacha
+void Lnk::startNextService() {
+    if (buffer.isEmpty()) return;
+    if (endServiceEvent->isScheduled()) return; // ya hay un envío en curso
+
+    cMessage* next = (cMessage*) buffer.pop();
+    par("bufferLength") = buffer.getLength();
+    bufferSizeVector.record(buffer.getLength());
+
+    simtime_t baseDuration = SimTime(0);
+    if (dynamic_cast<Packet*>(next)) {
+        baseDuration = ((Packet*)next)->getDuration();
+    }
+
+    simtime_t totalTime = (next->getKind() == 0)
+                          ? baseDuration + extraDelay(baseDuration)
+                          : SimTime(0);
+
+    // Verificar que el canal no esté ocupado
+    cChannel* ch = gate("toOut$o")->getTransmissionChannel();
+    if (ch && ch->isBusy()) {
+        buffer.insert(next);  // reencolar al final, o usar insertBefore solo si no está vacío
+        par("bufferLength") = buffer.getLength();
+        scheduleAt(ch->getTransmissionFinishTime(), endServiceEvent);
+        return;
+    }
+
+    send(next, "toOut$o");
+    lastServiceStart = simTime();
+    scheduleAt(simTime() + totalTime, endServiceEvent);
+}
+
+// ---------------------------------------------------------------------------
+// handleMessage
+// ---------------------------------------------------------------------------
 void Lnk::handleMessage(cMessage *msg) {
 
+    // ── Fin de servicio ──────────────────────────────────────────────────
     if (msg == endServiceEvent) {
-        // Acumular tiempo ocupado
         busyTime += simTime() - lastServiceStart;
-        double utilization = busyTime.dbl() / simTime().dbl();
-        linkUtilVector.record(utilization);
+        linkUtilVector.record(busyTime.dbl() / simTime().dbl());
+        startNextService();
+        return;
+    }
 
-        if (!buffer.isEmpty()) {
-            Packet* pkt = (Packet*) buffer.pop();
-            bufferSizeVector.record(buffer.getLength());
-            send(pkt, "toOut$o");
-            serviceTime = pkt->getDuration();
-            lastServiceStart = simTime();
-            scheduleAt(simTime() + serviceTime, endServiceEvent);
+    // ── Llegada desde el canal físico ────────────────────────────────────
+    if (msg->arrivedOn("toOut$i")) {
+        send(msg, "toNet$o");
+        return;
+    }
+
+    // ── Llegada desde Net ────────────────────────────────────────────────
+    if (msg->arrivedOn("toNet$i")) {
+
+        // kind=2: actualización de slowdown desde Net — no entra al buffer
+        if (msg->getKind() == 2) {
+            routeCongestionLevel = (int) msg->par("congestionLevel").longValue();
+            emitterIAT           = msg->par("emitterIAT").doubleValue();
+            std::cerr << "Lnk: slowdown updated, level=" << routeCongestionLevel << "\n";
+            delete msg;
+            return;
         }
-    } else {
-        // En handleMessage, donde insertás al buffer:
-        if (msg->arrivedOn("toNet$i")) {
-            if (buffer.getLength() >= bufferMaxSize) {
-                // buffer lleno → descartar
-                droppedPackets++;
-                droppedPacketsVector.record(droppedPackets);
-                delete msg;
-            } else {
+
+        // kind=1: feedback de congestión con prioridad alta
+        if (msg->getKind() == 1) {
+            if (buffer.isEmpty()) {
                 buffer.insert(msg);
-                bufferSizeVector.record(buffer.getLength());
-                if (!endServiceEvent->isScheduled()) {
-                    lastServiceStart = simTime();
-                    scheduleAt(simTime() + 0, endServiceEvent);
-                }
+            } else {
+                buffer.insertBefore(buffer.front(), msg);
             }
-        } else {
-            send(msg, "toNet$o");
+
+            // Si el buffer superó el límite, dropear el último (menor prioridad)
+            if (buffer.getLength() > bufferMaxSize) {
+                cMessage* dropped = (cMessage*) buffer.back();
+                buffer.remove(dropped);
+                if (dynamic_cast<Packet*>(dropped)) {
+                    droppedPackets++;
+                    droppedPacketsVector.record(droppedPackets);
+                }
+                delete dropped;
+            }
+
+            par("bufferLength") = buffer.getLength();
+            bufferSizeVector.record(buffer.getLength());
+
+            if (!endServiceEvent->isScheduled()) {
+                startNextService();
+            }
+            return;
+        }
+
+        // ── Paquete de datos normal (kind=0) ─────────────────────────────
+        Packet* pkt = (Packet*) msg;
+
+        if (buffer.getLength() >= bufferMaxSize) {
+            droppedPackets++;
+            droppedPacketsVector.record(droppedPackets);
+            delete pkt;
+            return;
+        }
+
+        buffer.insert(pkt);
+        par("bufferLength") = buffer.getLength();
+        bufferSizeVector.record(buffer.getLength());
+
+        if (!endServiceEvent->isScheduled()) {
+            startNextService();
         }
     }
 }
