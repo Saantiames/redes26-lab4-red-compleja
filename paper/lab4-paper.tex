@@ -475,13 +475,13 @@ Si bien se puede observar en la Tabla ~\ref{tab:caso2-sweep} que desde \texttt{i
 
 \section{Diseño del algoritmo de enrutamiento propuesto}
 
-Se propone un algoritmo de enrutamiento adaptativo con control de congestión reactivo. Cada nodo emisor calcula en la inicialización todos los caminos simples hacia el destino mediante búsqueda en profundidad (DFS) sobre la topología, y los almacena localmente. Durante la simulación, los nodos intermedios monitorean la ocupación de sus buffers de salida y notifican a los emisores cuando detectan cambios en el nivel de congestión. Los emisores ajustan tanto la ruta elegida como la frecuencia de emisión (sin tocar la generación) en respuesta a estos avisos.
+Se propone un algoritmo de enrutamiento adaptativo con control de congestión reactivo. Cada nodo emisor descubre en la inicialización todos los caminos simples hacia el destino, mediante inundación, y los almacena localmente. Durante la simulación, los nodos intermedios monitorean la ocupación de sus buffers de salida y notifican a los emisores cuando detectan cambios en el nivel de congestión. Los emisores ajustan tanto la ruta elegida como la frecuencia de emisión (sin tocar la generación) en respuesta a estos avisos.
 
 \subsection{Información disponible y estructuras de datos}
 
 Cada nodo emisor mantiene una tabla de rutas \texttt{routeCache[dest]}, que es un vector de estructuras \texttt{RouteInfo}. Cada entrada contiene la secuencia de gates de salida que conforman el camino, el nivel de congestión (\texttt{NONE}, \texttt{MEDIUM} o \texttt{LIMIT}) y un contador de enlaces en estado crítico. Esta tabla se construye una única vez en \texttt{initialize()} y se actualiza dinámicamente al recibir mensajes de feedback.
 
-Los nodos intermedios mantienen dos estructuras auxiliares: 
+Los nodos intermedios mantienen dos estructuras auxiliares:
 
 - \texttt{knownEmitters}, un mapa \texttt{(int, set<int>)} que representa, para cada gate, el conjunto de identificadores de nodos fuente cuyos paquetes han transitado por este;
 
@@ -489,16 +489,16 @@ Los nodos intermedios mantienen dos estructuras auxiliares:
 
 El módulo \texttt{Lnk} expone dos parámetros observables por \texttt{Net}: \texttt{bufferLength} (ocupación actual) y \texttt{bufferSize} (capacidad máxima), actualizados en cada operación de encolar o desencolar.
 
-Los mensajes de control utilizados son de dos tipos. El mensaje de \emph{feedback} (\texttt{kind=1}) viaja desde un nodo intermedio congestionado de vuelta al emisor. El mensaje de \emph{slowdown} (\texttt{kind=2}) es interno al nodo emisor y se envía desde \texttt{Net} hacia el módulo \texttt{Lnk} de salida correspondiente. El formato del mensaje de feedback se describe en la Tabla~\ref{tab:feedback}.
+Los mensajes de control utilizados son de cuatro tipos. El mensaje de \emph{inundación} (\texttt{kind=3}) es enviado por el emisor al inicializarse, propagándose por toda la red para descubrir caminos al destino. El mensaje de \emph{confirm} (\texttt{kind=4}) es generado por el nodo destino al recibir una inundación y viaja de vuelta hacia el emisor, permitiendo que cada nodo intermedio aprenda su gate de retorno. El mensaje de \emph{feedback} (\texttt{kind=1}) viaja desde un nodo intermedio congestionado de vuelta al emisor. El mensaje de \emph{slowdown} (\texttt{kind=2}) es interno al nodo emisor y se envía desde \texttt{Net} hacia el módulo \texttt{Lnk} de salida correspondiente. El formato del mensaje de feedback se describe en la Tabla~\ref{tab:feedback}.
 
-El módulo \texttt{Lnk} implementa dos colas de salida independientes. 
-El buffer de datos (\texttt{buffer}) tiene capacidad \texttt{bufferSize} 
-y descarta paquetes de datos cuando está lleno. El buffer de control 
-(\texttt{controlBuffer}) almacena los mensajes de feedback (kind=1) y 
-no tiene límite de capacidad, dado que el volumen de mensajes de control 
-es acotado y su pérdida degradaría el mecanismo de adaptación. Al momento 
-de transmitir, \texttt{startNextService} sirve siempre el buffer de control 
-con prioridad sobre el de datos, garantizando latencia mínima en la 
+El módulo \texttt{Lnk} implementa dos colas de salida independientes.
+El buffer de datos (\texttt{buffer}) tiene capacidad \texttt{bufferSize}
+y descarta paquetes de datos cuando está lleno. El buffer de control
+(\texttt{controlBuffer}) almacena los mensajes de feedback (kind=1) y
+no tiene límite de capacidad (tomamos esta decisión ya que el volumen de mensajes de control
+es acotado y su pérdida degradaría el mecanismo de adaptación). Al momento
+de transmitir, \texttt{startNextService} sirve siempre el buffer de control
+con prioridad sobre el de datos, garantizando latencia mínima en la
 propagación de notificaciones de congestión.
 
 \begin{table}[h]
@@ -522,9 +522,11 @@ propagación de notificaciones de congestión.
 
 \paragraph{Descripción en prosa:}
 
-Al inicializarse, cada nodo emisor ejecuta un DFS para enumerar todos los caminos simples hacia el destino y los almacena en \texttt{routeCache}. Cuando un paquete de datos llega a un nodo sin ruta asignada, el nodo elige la mejor ruta disponible según una función de costo que prioriza primero el menor nivel de congestión y luego la menor cantidad de saltos. La ruta elegida se estampa en el paquete como una secuencia de gates, que los nodos intermedios consumen hop a hop sin necesidad de recalcular nada.
+Al inicializarse, cada nodo emisor comienza una inundación de descubrimiento: envía una copia del mensaje por cada gate de salida, acumulando en cada copia la secuencia de gates recorridos y los nodos visitados. Cuando la inundación llega al destino, este genera un mensaje de confirm que viaja de vuelta hacia el emisor por el camino inverso. Cada nodo intermedio que recibe el confirm aprende el gate de retorno hacia el emisor, y el emisor al recibirlo registra la ruta completa en \texttt{routeCache}. Los paquetes de datos generados antes de que llegue el primer confirm se encolan y se despachan en cuanto la primera ruta queda disponible.
 
-Al reenviar un paquete, el nodo intermedio consulta la ocupación del buffer de salida correspondiente. Si la ocupación supera el 80\%, calcula el nivel de congestión (\texttt{MEDIUM} si está entre 80\% y 95\%, \texttt{LIMIT} si supera el 95\%) y, si este nivel difiere del último reportado para ese gate, envía mensajes de feedback a todos los emisores registrados. El feedback viaja por el camino más corto hacia el emisor utilizando el algoritmo de Dijkstra sin pesos de OMNeT++.
+Cuando un paquete de datos llega a un nodo sin ruta asignada, el nodo elige la mejor ruta disponible según una función de costo que prioriza primero el menor nivel de congestión y luego la menor cantidad de saltos. La ruta elegida se estampa en el paquete como una secuencia de gates, que los nodos intermedios consumen hop a hop sin necesidad de recalcular nada.
+
+Al reenviar un paquete, el nodo intermedio consulta la ocupación del buffer de salida correspondiente. Si la ocupación supera el 80\%, calcula el nivel de congestión (\texttt{MEDIUM} si está entre 80\% y 95\%, \texttt{LIMIT} si supera el 95\%) y, si este nivel difiere del último reportado para ese gate, envía mensajes de feedback a todos los emisores registrados. El feedback viaja por el camino más corto aprendido durante la fase de confirm.
 
 Al recibir el feedback, el emisor actualiza el nivel de congestión de la ruta afectada en su tabla y elige la mejor ruta disponible. Luego notifica al módulo \texttt{Lnk} de salida mediante un mensaje de slowdown, que ajusta el retardo adicional entre transmisiones (\texttt{extraDelay}) según el nivel de congestión de la mejor ruta actual.
 
@@ -534,9 +536,42 @@ Al recibir el feedback, el emisor actualiza el nivel de congestión de la ruta a
 \caption{Algoritmo de enrutamiento adaptativo (parte 1)}
 \begin{algorithmic}[1]
 \Statex \textbf{Inicialización} (solo nodos emisores)
-\State $\texttt{routeCache}[\textit{dest}] \leftarrow \text{DFS}(\textit{thisNode},\, \textit{destNode})$
+\ForAll{gate $g$ de salida}
+    \State enviar inundación por $g$ con $\textit{gatesPath} = \text{``}g\text{,"}$,
+    \Statex $\hspace{4.7em}\textit{visitedNodes} = \text{``}\textit{myIndex}\text{,"}$
+\EndFor
 
 \Statex
+\Statex \textbf{Al recibir inundación} $f$
+\If{$\textit{myIndex} \in f.\textit{visitedNodes}$} descartar
+\EndIf
+\If{$\textit{myIndex} = f.\textit{destination}$}
+    \State enviar confirm con $\textit{gatesPath} = f.\textit{gatesPath}$
+    \Statex $\hspace{4.7em}$ por gate $= \text{last}(f.\textit{gatesPath})$
+\Else
+    \State $\textit{inGate} \leftarrow \text{arrival gate}$
+    \ForAll{gate $g \neq \textit{inGate}$}
+        \State reenviar $f$ por $g$ con
+        \Statex $\hspace{4.7em}\textit{gatesPath} \leftarrow f.\textit{gatesPath} + \text{``}g\text{,"}$
+        \Statex $\hspace{4.7em}\textit{visitedNodes} \leftarrow f.\textit{visitedNodes} + \text{``}\textit{myIndex}\text{,"}$
+    \EndFor
+\EndIf
+
+\Statex
+\Statex \textbf{Al recibir confirm} $c$
+\If{$\textit{myIndex} = c.\textit{source}$}
+    \State $\texttt{routeCache}[\textit{dest}].\text{add}(\text{gates}(c.\textit{gatesPath}))$
+    \State despachar paquetes encolados
+\Else
+    \State $\textit{gate} \leftarrow \text{token en } c.\textit{hopCursor}$
+    \State aprender $\texttt{routeToEmitter}[c.\textit{source}] \leftarrow \textit{gate}$
+    \State reenviar $c$ por $\textit{gate}$ con $\textit{hopCursor}$ retrocedido un token
+\EndIf
+\end{algorithmic}
+\end{algorithm}
+\begin{algorithm}
+\caption{Algoritmo de enrutamiento adaptativo (parte 2)}
+\begin{algorithmic}
 \Statex \textbf{Nodo intermedio: al recibir paquete} $p$
 \If{$\text{dest}(p) = \text{id\_local}$}
     \State entregar a capa app
@@ -573,7 +608,7 @@ Al recibir el feedback, el emisor actualiza el nivel de congestión de la ruta a
 \Statex $\textit{origin} = \text{id\_local}$
 \State $\texttt{routeCache}[\textit{dest}][fb.\textit{routeIdx}].\textit{congestion} \leftarrow fb.\textit{level}$
 \State $\textit{bestIdx} \leftarrow \text{chooseBestRouteIndex}(\texttt{routeCache}[\textit{dest}])$
-\State enviar slowdown a 
+\State enviar slowdown a
 \Statex $\hspace{4em} \texttt{lnk}[\texttt{routeCache}[\textit{dest}][\textit{bestIdx}].\textit{gates}[0]]$
 \Statex con $ \textit{level} = \texttt{routeCache}[\textit{dest}][\textit{bestIdx}].\textit{congestion}$
 
@@ -582,8 +617,8 @@ Al recibir el feedback, el emisor actualiza el nivel de congestión de la ruta a
 \State $\textit{best} \leftarrow 0$
 \ForAll{ruta $r_i$ en \textit{routes}}
     \If{$r_i.\textit{congestion} < r_{\textit{best}}.\textit{congestion}$} $\textit{best} \leftarrow i$
-    \ElsIf{$r_i.\textit{congestion} = \texttt{LIMIT}$ 
-    \Statex\hspace{1.5em}\textbf{and} $r_i.\textit{limitCount} < r_{\textit{best}}.\textit{limitCount}$} 
+    \ElsIf{$r_i.\textit{congestion} = \texttt{LIMIT}$
+    \Statex\hspace{1.5em}\textbf{and} $r_i.\textit{limitCount} < r_{\textit{best}}.\textit{limitCount}$}
     \Statex \hspace{3em}$\textit{best} \leftarrow i$
     \ElsIf{$|r_i.\textit{gates}| < |r_{\textit{best}}.\textit{gates}|$} $\textit{best} \leftarrow i$
     \EndIf
@@ -594,7 +629,7 @@ Al recibir el feedback, el emisor actualiza el nivel de congestión de la ruta a
 
 \begin{algorithm}
 \small
-\caption{Algoritmo de enrutamiento adaptativo (parte 2)}
+\caption{Algoritmo de enrutamiento adaptativo (parte 3)}
 \begin{algorithmic}[1]
 \Statex \textbf{Emisor: al recibir feedback} $fb$
 \Statex
@@ -610,14 +645,14 @@ Al recibir el feedback, el emisor actualiza el nivel de congestión de la ruta a
 \end{algorithm}
 
 \paragraph{Ejemplo numérico.}
-Considérese la red de anillo $C_8$ ya presentada (ver sección~\ref{sec:modelo}), donde el nodo 0 emite hacia el nodo 5 con $\texttt{interArrivalTime} = 0.5\,\text{s}$. El DFS encuentra dos rutas: $R_0 = \{0 \to 7 \to 6 \to 5\}$ y $R_1 = \{0 \to 1 \to 2 \to 3 \to 4 \to 5\}$. Inicialmente ambas tienen congestión \texttt{NONE} y se elige $R_0$ por tener menor cantidad de saltos.
+Considérese la red de anillo $C_8$ ya presentada (ver sección~\ref{sec:modelo}), donde el nodo 0 emite hacia el nodo 5 con $\texttt{interArrivalTime} = 0.5\,\text{s}$. la inundación de descubrimiento lanzado por el nodo 0 encuentra dos rutas: $R_0 = \{0 \to 7 \to 6 \to 5\}$ y $R_1 = \{0 \to 1 \to 2 \to 3 \to 4 \to 5\}$, ambas confirmadas mediante mensajes de confirm que viajan de vuelta hacia el nodo 0. Inicialmente ambas tienen congestión \texttt{NONE} y se elige $R_0$ por tener menor cantidad de saltos.
 
-Tras varios paquetes, el buffer del gate de salida del nodo 6 supera el 80\% de ocupación. El nodo 6 detecta el cambio (\texttt{NONE} $\to$ \texttt{MEDIUM}) y envía feedback al nodo 0 con $\texttt{routeIdx}=0$, $\texttt{level}=1$. El nodo 0 actualiza $\texttt{routeCache}[5][0].\textit{congestion} = \texttt{MEDIUM}$ y ejecuta \texttt{chooseBestRouteIndex}: $R_1$ tiene $\textit{congestion}=\texttt{NONE}$ y $R_0$ tiene $\textit{congestion}=\texttt{MEDIUM}$, por lo que selecciona $R_1$. Envía una notificación slowdown al \texttt{Lnk} de salida de $R_1$ con $\textit{level}=0$, resultando en $\texttt{extraDelay}=0$ (es decir, no ralentiza el envío ya que el mejor camino elegido no tiene congestión, pero siempre que se recalcula un camino se envia el paquete slowdown a la capa lnk). Los paquetes subsiguientes se estampan con la ruta $R_1$, desviando el tráfico del enlace congestionado.
+Tras varios paquetes, el buffer del gate de salida del nodo 6 supera el 80\% de ocupación. El nodo 6 detecta el cambio (\texttt{NONE} $\to$ \texttt{MEDIUM}) y envía feedback al nodo 0 con $\texttt{routeIdx}=0$, $\texttt{level}=1$. El nodo 0 actualiza $\texttt{routeCache}[5][0].\textit{congestion} = \texttt{MEDIUM}$ y ejecuta \texttt{chooseBestRouteIndex}: $R_1$ tiene $\textit{congestion}=\texttt{NONE}$ y $R_0$ tiene $\textit{congestion}=\texttt{MEDIUM}$, por lo que selecciona $R_1$. Envía una notificación slowdown al \texttt{Lnk} de salida de $R_1$ con $\textit{level}=0$, resultando en $\texttt{extraDelay}=0$ (es decir, no ralentiza el envío ya que el mejor camino elegido no tiene congestión, pero siempre que se recalcula un camino se envía el paquete slowdown a la capa lnk). Los paquetes subsiguientes se estampan con la ruta $R_1$, desviando el tráfico del enlace congestionado.
 
 Si posteriormente el nodo 3 detecta congestión \texttt{MEDIUM} en $R_1$, enviará feedback con $\texttt{routeIdx}=1$, $\texttt{level}=1$. El nodo 0 comparará $R_0$ (\texttt{LIMIT}) con $R_1$ (\texttt{MEDIUM}) y elegirá $R_1$, enviando un slowdown con $\textit{level}=1$ que aplica $\texttt{extraDelay} = 0.5 \times 2.0 = 1.0\,\text{s}$ entre transmisiones, reduciendo la tasa de inyección a la mitad.
 
 \paragraph{Limitaciones.}
-El algoritmo es reactivo: existe un período transitorio inicial en el que los buffers pueden llenarse antes de que el primer feedback llegue al emisor. Esto es especialmente notorio para valores bajos de \texttt{interArrivalTime} (e.g.\ $0.5\,\text{s}$), donde la tasa de generación supera la capacidad de reacción del mecanismo.
+El algoritmo es reactivo: existe un período transitorio inicial en el que los buffers pueden llenarse antes de que el primer feedback llegue al emisor. Esto es especialmente notorio para valores bajos de \texttt{interArrivalTime} (e.g.\ $0.5\,\text{s}$), donde la tasa de generación supera la capacidad de reacción del mecanismo. Adicionalmente, existe un período inicial durante el cual los paquetes generados antes de recibir el primer confirm deben encolarse en el emisor, retrasando levemente el inicio de la transmisión.
 
 \section{Evaluación comparativa}
 \label{sec:evaluacion}
