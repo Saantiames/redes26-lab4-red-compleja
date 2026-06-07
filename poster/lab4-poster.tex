@@ -285,10 +285,9 @@
 % COLUMNA DERECHA — diseño, evaluación y conclusiones
 % =============================================================================
 \begin{column}{0.46\paperwidth}
-  \begin{block}{Algoritmo propuesto}
-    \guia{Información local, mensajes hello/echo, regla de decisión. Sin \texttt{cTopology}.}
+\begin{block}{Algoritmo propuesto}
     \begin{itemize}
-      \item Rutas calculadas con DFS en \texttt{initialize()}, almacenadas en \texttt{routeCache[dest]}
+      \item Rutas descubiertas mediante inundación (\textit{flood/confirm}) en \texttt{initialize()}, almacenadas en \texttt{routeCache[dest]}
       \item Congestión detectada localmente por ocupación de buffer: \texttt{NONE} $<80\%$, $80\%\leq$ \texttt{MEDIUM} $<95\%$, \texttt{LIMIT} $\geq95\%$
       \item Feedback enviado al emisor con prioridad alta (buffer de control separado)
       \item Emisor ajusta ruta y tasa de emisión (\texttt{extraDelay}) al recibir feedback
