@@ -177,10 +177,13 @@ void Net::finish() {
 // visitedNodes = "<myIndex>,".
 void Net::startFlood(int dest) {
     int numGates = gateSize("toLnk$o");
+    if (numGates == 0) return;
 
     std::string visited = pathAppend("", myIndex);   // "<myIndex>,"
 
     for (int g = 0; g < numGates; g++) {
+        if (!gate("toLnk$o", g)->isConnected()) continue;
+
         cMessage* flood = new cMessage("flood");
         flood->setKind(3);
         flood->addPar("source")       = myIndex;
@@ -239,7 +242,7 @@ void Net::handleFlood(cMessage* msg) {
     int numGates = gateSize("toLnk$o");
 
     for (int g = 0; g < numGates; g++) {
-        if (g == inGate) continue;
+        if (g == inGate || !gate("toLnk$o", g)->isConnected()) continue;
 
         cMessage* fwd = msg->dup();
         fwd->par("gatesPath")    = pathAppend(gates, g).c_str();
@@ -268,14 +271,13 @@ void Net::handleConfirm(cMessage* msg) {
         while ((g = pathRead(gates, cur)) != -1)
             r.gates.push_back(g);
 
-        bool isFirst = !routeReady;
         routeCache[dest].push_back(r);
 
         std::cerr << "Node " << myIndex << ": new route to " << dest
                   << " (" << r.gates.size() << " hops), total="
                   << routeCache[dest].size() << "\n";
 
-        if (isFirst) {
+        if (!routeReady) {
             routeReady = true;
             while (!pendingPackets.empty()) {
                 Packet* pkt = pendingPackets.front();
