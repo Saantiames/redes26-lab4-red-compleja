@@ -25,7 +25,8 @@ simple Lnk
         @display("i=block/queue");
         int bufferSize = default(200);
         int bufferLength @mutable = default(0);
-        bool connected @mutable= default(true);
+        bool connected @mutable = default(false);
+        double datarate = default(1e6);
     gates:
         inout toNet;
         inout toOut;

@@ -13,35 +13,34 @@ public:
     cQueue controlBuffer;
 
 private:
-    cMessage *endServiceEvent;
-    cOutVector bufferSizeVector;
-    cOutVector linkUtilVector;
-    simtime_t busyTime;
-    simtime_t lastServiceStart;
-    bool      lastWasActualSend;   // true iff endServiceEvent follows a real send()
-    int bufferMaxSize;
-    int droppedPackets;
-    cOutVector droppedPacketsVector;
+    cMessage*   endServiceEvent;
+    cOutVector  bufferSizeVector;
+    cOutVector  linkUtilVector;
+    simtime_t   busyTime;
+    simtime_t   lastServiceStart;
+    bool        lastWasActualSend;  // true si endServiceEvent corresponde a un send() real
+    int         bufferMaxSize;
+    int         droppedPackets;
+    cOutVector  droppedPacketsVector;
 
-    // Slowdown recibido desde Net
-    int       routeCongestionLevel;  // 0/1/2
+    // Nivel de congestión y tasa de llegada recibidos desde Net
+    int       routeCongestionLevel;  // 0 / 1 / 2
     simtime_t emitterIAT;
 
-    // Returns the first transmission channel along the toOut$o gate path.
-    // IMPORTANT: gate("toOut$o")->getChannel() only sees the channel on the
-    // *local* gate segment (lnk→Node boundary), which has no datarate.
-    // The actual 1 Mbps channel lives at the network level and is found by
-    // walking the full gate path with getTransmissionChannel().
-    cChannel* txChannel() const {
-        return gate("toOut$o")->getTransmissionChannel();
-    }
+    // Datarate leído del parámetro .ned en initialize(); no se toca ningún canal.
+    double    datarate;
 
+    // Tiempo en que el canal quedará libre (lo llevamos nosotros, sin consultar gates).
+    simtime_t txFinishTime;
+
+    simtime_t txDurationOf(cMessage* msg) const;
     simtime_t extraDelay(simtime_t baseDuration) const;
     void startNextService();
 
 public:
     Lnk();
     virtual ~Lnk();
+
 protected:
     virtual void initialize();
     virtual void finish();
@@ -52,10 +51,8 @@ Define_Module(Lnk);
 
 #endif /* LNK */
 
-// ─────────────────────────────────────────────────────────────────────────────
-
 Lnk::Lnk() {
-    endServiceEvent  = nullptr;
+    endServiceEvent   = nullptr;
     lastWasActualSend = false;
 }
 
@@ -78,12 +75,23 @@ void Lnk::initialize() {
     routeCongestionLevel = 0;
     emitterIAT           = 0;
     par("bufferLength")  = 0;
+    datarate             = par("datarate").doubleValue();
+    txFinishTime         = SimTime(0);
 }
 
 void Lnk::finish() {
     double utilization = busyTime.dbl() / simTime().dbl();
     recordScalar("Link Utilization", utilization);
-    recordScalar("Dropped Packets", droppedPackets);
+    recordScalar("Dropped Packets",  droppedPackets);
+}
+
+simtime_t Lnk::txDurationOf(cMessage* msg) const {
+    if (datarate <= 0) return SimTime(1, SIMTIME_NS);
+    long bits = 0;
+    cPacket* cpkt = dynamic_cast<cPacket*>(msg);
+    if (cpkt) bits = cpkt->getBitLength();
+    if (bits == 0) bits = 8;  // mínimo 1 byte
+    return SimTime((double)bits / datarate);
 }
 
 simtime_t Lnk::extraDelay(simtime_t baseDuration) const {
@@ -93,7 +101,7 @@ simtime_t Lnk::extraDelay(simtime_t baseDuration) const {
     if (!appMod || appMod->par("interArrivalTime").doubleValue() == 0)
         return SimTime(0);
 
-    // Si mi buffer local está bajo presión, no freno — dejo pasar sin delay
+    // Si el buffer local está bajo presión dejamos pasar sin delay adicional
     float localOcc = (bufferMaxSize > 0)
                      ? (float)buffer.getLength() / (float)bufferMaxSize
                      : 0.0f;
@@ -103,56 +111,34 @@ simtime_t Lnk::extraDelay(simtime_t baseDuration) const {
     simtime_t d = emitterIAT * routeMult;
     return (d < baseDuration) ? baseDuration : d;
 }
-// ─────────────────────────────────────────────────────────────────────────────
+
 // startNextService
 //
-// Serializer invariant: endServiceEvent scheduled ↔ service in progress.
-// This function may only be called when endServiceEvent is NOT scheduled.
+// Invariante del serializador: endServiceEvent programado <=> servicio en curso.
+// Esta función solo debe llamarse cuando endServiceEvent NO está programado.
 //
-// Two outcomes:
-//   A) Channel free  → pop message, send(), record lastServiceStart,
-//                       schedule endServiceEvent at chFree + extraDelay.
-//   B) Channel busy  → leave messages in queue, schedule endServiceEvent
-//                       at chFree + 1 ps (retry as soon as channel clears).
-//                       lastWasActualSend = false so busyTime isn't polluted.
-//
-// The critical fix vs. previous versions:
-//   Use txChannel() = gate("toOut$o")->getTransmissionChannel() instead of
-//   gate("toOut$o")->getChannel().  The datarate channel lives at the network
-//   level (between Node compound-module boundaries), not on the internal
-//   lnk→Node gate segment.  getChannel() on that segment returns nullptr,
-//   making all channel-busy checks silently fail and causing double-sends.
-// ─────────────────────────────────────────────────────────────────────────────
+// El datarate viene de par("datarate"), no del canal. La ocupación del enlace
+// la llevamos con txFinishTime: si txFinishTime > simTime() el enlace está
+// ocupado y esperamos sin desencolar nada.
 void Lnk::startNextService() {
-    if (endServiceEvent->isScheduled()) return;  // serializer busy — shouldn't happen
+    if (endServiceEvent->isScheduled()) return;
 
     if (!par("connected").boolValue()) return;
 
-    // Choose queue: control traffic has strict priority over data
+    // El tráfico de control tiene prioridad estricta sobre los datos
     cQueue* src = nullptr;
     if      (!controlBuffer.isEmpty()) src = &controlBuffer;
     else if (!buffer.isEmpty())        src = &buffer;
-    else return;  // nothing to send
+    else return;
 
-    if (!gate("toOut$o")->isConnected()) {
-        delete src->pop();  // discard if gate disconnected
+    // Enlace ocupado: esperamos sin sacar nada de la cola
+    if (txFinishTime > simTime()) {
+        lastWasActualSend = false;
+        scheduleAt(txFinishTime + SimTime(1, SIMTIME_PS), endServiceEvent);
         return;
     }
 
-    // ── Check whether the transmission channel is currently busy ─────────────
-    cChannel* ch = txChannel();   // walks the full gate path — finds the 1 Mbps channel
-    if (ch) {
-        simtime_t chFree = ch->getTransmissionFinishTime();
-        if (chFree > simTime()) {
-            // Channel busy: wait until it's free, then retry.
-            // We do NOT pop the message; it stays in the queue.
-            lastWasActualSend = false;
-            scheduleAt(chFree + SimTime(1, SIMTIME_PS), endServiceEvent);
-            return;
-        }
-    }
-
-    // ── Channel is free: pop and send ────────────────────────────────────────
+    // Enlace libre: extraer y enviar
     cMessage* next = (cMessage*) src->pop();
 
     if (src == &buffer) {
@@ -160,48 +146,26 @@ void Lnk::startNextService() {
         bufferSizeVector.record(buffer.getLength());
     }
 
-    // Compute transmission duration using the real channel's datarate
-    simtime_t txDuration = SimTime(0);
-    if (ch) {
-        double datarate = ch->par("datarate").doubleValue();
-        if (datarate > 0) {
-            long bits = 0;
-            cPacket* cpkt = dynamic_cast<cPacket*>(next);
-            if (cpkt) bits = cpkt->getBitLength();
-            if (bits == 0) bits = 8;  // minimum 1 byte
-            txDuration = SimTime((double)bits / datarate);
-        }
-    }
+    simtime_t txDur  = txDurationOf(next);
+    simtime_t extraD = (next->getKind() == 0) ? extraDelay(txDur) : SimTime(0);
 
-    // Pacing delay: only for data packets (kind=0) on sender nodes
-    simtime_t extraD = (next->getKind() == 0) ? extraDelay(txDuration) : SimTime(0);
-
-    // ── Commit the send ───────────────────────────────────────────────────────
     send(next, "toOut$o");
+    txFinishTime      = simTime() + txDur;
     lastServiceStart  = simTime();
     lastWasActualSend = true;
 
-    // Schedule serializer release at: channel-free-time + pacing gap.
-    // ch->getTransmissionFinishTime() now reflects the just-sent packet.
-    simtime_t releaseAt;
-    if (ch)
-        releaseAt = ch->getTransmissionFinishTime() + extraD;
-    else
-        releaseAt = simTime() + txDuration + extraD;
-
+    simtime_t releaseAt = txFinishTime + extraD;
     if (releaseAt <= simTime())
         releaseAt = simTime() + SimTime(1, SIMTIME_NS);
 
     scheduleAt(releaseAt, endServiceEvent);
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 void Lnk::handleMessage(cMessage *msg) {
 
-    // ── Serializer token fired ───────────────────────────────────────────────
+    // Token del serializador
     if (msg == endServiceEvent) {
         if (lastWasActualSend) {
-            // Accumulate link-busy time only when we actually transmitted
             busyTime += simTime() - lastServiceStart;
             linkUtilVector.record(busyTime.dbl() / simTime().dbl());
         }
@@ -209,18 +173,25 @@ void Lnk::handleMessage(cMessage *msg) {
         return;
     }
 
-    // ── Packet arriving FROM the physical link (toOut$i → toNet$o) ──────────
-    // This is the receive path: the peer sent us a packet; forward it to Net.
-    // The toNet gate is an internal zero-datarate connection — no serialization needed.
+    // Paquete recibido desde el enlace físico (toOut$i -> toNet$o).
+    // Estampamos nuestro índice de gate como "inGate" en hellos (kind=5) y
+    // link-states (kind=7) para que Net sepa por dónde llegaron
+    // sin necesidad de llamar a getArrivalGate().
     if (msg->arrivedOn("toOut$i")) {
+        int kind = msg->getKind();
+        if (kind == 5 || kind == 7) {
+            if (!msg->hasPar("inGate"))
+                msg->addPar("inGate");
+            msg->par("inGate") = getIndex();
+        }
         send(msg, "toNet$o");
         return;
     }
 
-    // ── Packets arriving FROM the Net layer (to be queued and transmitted) ───
+    // Paquetes llegando desde la capa Net (para encolar y transmitir)
     if (msg->arrivedOn("toNet$i")) {
 
-        // kind=2: slowdown/pacing command from Net — no transmission, just update state
+        // kind=2: comando de ralentización desde Net; no se transmite
         if (msg->getKind() == 2) {
             routeCongestionLevel = (int)msg->par("congestionLevel").longValue();
             emitterIAT           = msg->par("emitterIAT").doubleValue();
@@ -228,7 +199,7 @@ void Lnk::handleMessage(cMessage *msg) {
             return;
         }
 
-        // kind=1,3,4,5,6,7: control traffic — high-priority queue
+        // kind=1,3,4,5,6,7: tráfico de control (cola de alta prioridad)
         if (msg->getKind() == 1 || msg->getKind() == 3 || msg->getKind() == 4 ||
             msg->getKind() == 5 || msg->getKind() == 6 || msg->getKind() == 7) {
             controlBuffer.insert(msg);
@@ -237,7 +208,7 @@ void Lnk::handleMessage(cMessage *msg) {
             return;
         }
 
-        // kind=0: data packet — normal (lower-priority) queue
+        // kind=0: paquete de datos (cola normal, menor prioridad)
         if (msg->getKind() == 0) {
             Packet* pkt = (Packet*) msg;
             if (buffer.getLength() >= bufferMaxSize) {
@@ -254,6 +225,6 @@ void Lnk::handleMessage(cMessage *msg) {
             return;
         }
 
-        delete msg;  // unknown kind — discard
+        delete msg;  // kind desconocido
     }
 }
