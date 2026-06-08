@@ -13,6 +13,7 @@ simple Net
 {
     parameters:
         @display("i=block/dispatch");
+        bool congestionControl = default(true);
     gates:
         inout toApp;
         inout toLnk[];
@@ -24,6 +25,7 @@ simple Lnk
         @display("i=block/queue");
         int bufferSize = default(200);
         int bufferLength @mutable = default(0);
+        bool connected @mutable= default(true);
     gates:
         inout toNet;
         inout toOut;
