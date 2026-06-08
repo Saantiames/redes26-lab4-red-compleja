@@ -1,0 +1,85 @@
+run,type,module,name,attrname,attrvalue,value
+General-0-20260608-21:56:35-3061,runattr,,,configname,General,
+General-0-20260608-21:56:35-3061,runattr,,,datetime,20260608-21:56:35,
+General-0-20260608-21:56:35-3061,runattr,,,datetimef,20260608-215635,
+General-0-20260608-21:56:35-3061,runattr,,,experiment,General,
+General-0-20260608-21:56:35-3061,runattr,,,inifile,omnetpp.ini,
+General-0-20260608-21:56:35-3061,runattr,,,iterationvars,,
+General-0-20260608-21:56:35-3061,runattr,,,iterationvarsd,,
+General-0-20260608-21:56:35-3061,runattr,,,iterationvarsf,,
+General-0-20260608-21:56:35-3061,runattr,,,measurement,,
+General-0-20260608-21:56:35-3061,runattr,,,network,Network,
+General-0-20260608-21:56:35-3061,runattr,,,processid,3061,
+General-0-20260608-21:56:35-3061,runattr,,,repetition,0,
+General-0-20260608-21:56:35-3061,runattr,,,replication,#0,
+General-0-20260608-21:56:35-3061,runattr,,,resultdir,results,
+General-0-20260608-21:56:35-3061,runattr,,,runnumber,0,
+General-0-20260608-21:56:35-3061,runattr,,,seedset,0,
+General-0-20260608-21:56:35-3061,config,,,network,Network,
+General-0-20260608-21:56:35-3061,config,,,sim-time-limit,200s,
+General-0-20260608-21:56:35-3061,config,,,**.cmdenv-log-level,DEBUG,
+General-0-20260608-21:56:35-3061,config,,,cmdenv-output-file,stdout,
+General-0-20260608-21:56:35-3061,config,,,**.net.cmdenv-log-level,DEBUG,
+General-0-20260608-21:56:35-3061,config,,,**.lnk.cmdenv-log-level,DEBUG,
+General-0-20260608-21:56:35-3061,config,,,Network.node[0].app.interArrivalTime,exponential(1),
+General-0-20260608-21:56:35-3061,config,,,Network.node[0].app.packetByteSize,125000,
+General-0-20260608-21:56:35-3061,config,,,Network.node[0].app.destination,5,
+General-0-20260608-21:56:35-3061,config,,,Network.node[2].app.interArrivalTime,exponential(1),
+General-0-20260608-21:56:35-3061,config,,,Network.node[2].app.packetByteSize,125000,
+General-0-20260608-21:56:35-3061,config,,,Network.node[2].app.destination,5,
+General-0-20260608-21:56:35-3061,scalar,Network.node[0].app,Average delay,,,NaN
+General-0-20260608-21:56:35-3061,scalar,Network.node[0].app,Number of packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[0].net,Promedio de saltos,,,NaN
+General-0-20260608-21:56:35-3061,scalar,Network.node[0].lnk[0],Link Utilization,,,0.96001152
+General-0-20260608-21:56:35-3061,scalar,Network.node[0].lnk[0],Dropped Packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[0].lnk[1],Link Utilization,,,1.408e-05
+General-0-20260608-21:56:35-3061,scalar,Network.node[0].lnk[1],Dropped Packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[1].app,Average delay,,,NaN
+General-0-20260608-21:56:35-3061,scalar,Network.node[1].app,Number of packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[1].net,Promedio de saltos,,,NaN
+General-0-20260608-21:56:35-3061,scalar,Network.node[1].lnk[0],Link Utilization,,,1.152e-05
+General-0-20260608-21:56:35-3061,scalar,Network.node[1].lnk[0],Dropped Packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[1].lnk[1],Link Utilization,,,1.408e-05
+General-0-20260608-21:56:35-3061,scalar,Network.node[1].lnk[1],Dropped Packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[2].app,Average delay,,,NaN
+General-0-20260608-21:56:35-3061,scalar,Network.node[2].app,Number of packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[2].net,Promedio de saltos,,,NaN
+General-0-20260608-21:56:35-3061,scalar,Network.node[2].lnk[0],Link Utilization,,,1.152e-05
+General-0-20260608-21:56:35-3061,scalar,Network.node[2].lnk[0],Dropped Packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[2].lnk[1],Link Utilization,,,0.94501408
+General-0-20260608-21:56:35-3061,scalar,Network.node[2].lnk[1],Dropped Packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[3].app,Average delay,,,NaN
+General-0-20260608-21:56:35-3061,scalar,Network.node[3].app,Number of packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[3].net,Promedio de saltos,,,NaN
+General-0-20260608-21:56:35-3061,scalar,Network.node[3].lnk[0],Link Utilization,,,1.408e-05
+General-0-20260608-21:56:35-3061,scalar,Network.node[3].lnk[0],Dropped Packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[3].lnk[1],Link Utilization,,,0.94001408
+General-0-20260608-21:56:35-3061,scalar,Network.node[3].lnk[1],Dropped Packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[4].app,Average delay,,,NaN
+General-0-20260608-21:56:35-3061,scalar,Network.node[4].app,Number of packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[4].net,Promedio de saltos,,,NaN
+General-0-20260608-21:56:35-3061,scalar,Network.node[4].lnk[0],Link Utilization,,,1.536e-05
+General-0-20260608-21:56:35-3061,scalar,Network.node[4].lnk[0],Dropped Packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[4].lnk[1],Link Utilization,,,0.93501152
+General-0-20260608-21:56:35-3061,scalar,Network.node[4].lnk[1],Dropped Packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[5].app,Average delay,,,6.6447519707538
+General-0-20260608-21:56:35-3061,scalar,Network.node[5].app,Number of packets,,,377
+General-0-20260608-21:56:35-3061,scalar,Network.node[5].net,Promedio de saltos,,,3
+General-0-20260608-21:56:35-3061,scalar,Network.node[5].lnk[0],Link Utilization,,,1.408e-05
+General-0-20260608-21:56:35-3061,scalar,Network.node[5].lnk[0],Dropped Packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[5].lnk[1],Link Utilization,,,1.152e-05
+General-0-20260608-21:56:35-3061,scalar,Network.node[5].lnk[1],Dropped Packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[6].app,Average delay,,,NaN
+General-0-20260608-21:56:35-3061,scalar,Network.node[6].app,Number of packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[6].net,Promedio de saltos,,,NaN
+General-0-20260608-21:56:35-3061,scalar,Network.node[6].lnk[0],Link Utilization,,,0.95001152
+General-0-20260608-21:56:35-3061,scalar,Network.node[6].lnk[0],Dropped Packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[6].lnk[1],Link Utilization,,,1.536e-05
+General-0-20260608-21:56:35-3061,scalar,Network.node[6].lnk[1],Dropped Packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[7].app,Average delay,,,NaN
+General-0-20260608-21:56:35-3061,scalar,Network.node[7].app,Number of packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[7].net,Promedio de saltos,,,NaN
+General-0-20260608-21:56:35-3061,scalar,Network.node[7].lnk[0],Link Utilization,,,0.95501152
+General-0-20260608-21:56:35-3061,scalar,Network.node[7].lnk[0],Dropped Packets,,,0
+General-0-20260608-21:56:35-3061,scalar,Network.node[7].lnk[1],Link Utilization,,,1.664e-05
+General-0-20260608-21:56:35-3061,scalar,Network.node[7].lnk[1],Dropped Packets,,,0
