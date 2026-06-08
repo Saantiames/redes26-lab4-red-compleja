@@ -13,10 +13,10 @@
 
 using namespace omnetpp;
 
-// ── Niveles de congestión (igual que antes) ───────────────────────────────────
+// Niveles de congestión (igual que antes)
 enum CongestionLevel { NONE = 0, MEDIUM = 1, LIMIT = 2 };
 
-// ── Representación del grafo ──────────────────────────────────────────────────
+// Representación del grafo
 // Para Dijkstra necesitamos: dado un nodo vecino, qué gate local usamos.
 // neighborGate[v] = gate local que conecta a v (solo vecinos directos).
 // linkState[u]    = lista de vecinos de u (recibida via flooding).
@@ -26,18 +26,16 @@ struct NeighborInfo {
     int  gate;  // gate local (solo válido para mis vecinos directos)
 };
 
-// ── Clase principal ───────────────────────────────────────────────────────────
+
 class Net : public cSimpleModule {
 private:
-    // ── Estadísticas ──────────────────────────────────────────────────────────
     cOutVector hopCountVector;
     cStdDev    hopCountStats;
 
-    // ── Identidad ─────────────────────────────────────────────────────────────
     int    myIndex;
     double myIAT;
 
-    // ── Descubrimiento de vecinos (hello/echo) ────────────────────────────────
+    // Descubrimiento de vecinos (hello/echo)
     std::set<int>         activeGates;        // gates con vecino confirmado
     std::map<int,int>     gateToNeighbor;     // gate → índice del vecino
     std::map<int,int>     neighborToGate;     // índice del vecino → gate local
@@ -46,33 +44,32 @@ private:
     cMessage* dijkstraTimer;   // self-message para Dijkstra diferido
     bool      dijkstraPending;
 
-    // ── Link-state ────────────────────────────────────────────────────────────
+    // Link-state
     // lsdb[u] = set de vecinos de u (grafo no dirigido almacenado por aristas)
     std::map<int, std::set<int>> lsdb;
     int  lsdbExpected;   // cuántos nodos distintos esperamos ver
     bool routingReady;   // Dijkstra ya corrió
     std::set<int> lsdbReceived;  // origins ya procesados (reemplaza el visited-check)
 
-    // ── Tabla de ruteo ────────────────────────────────────────────────────────
+    // Tabla de ruteo
     // nextHop[dest]   = gate local por donde mandar paquetes a dest
     // edgeWeight[u][v]= peso de la arista (aumenta con congestión)
     std::map<int,int>              nextHopTable;   // dest → gate local
     std::map<int, std::map<int,double>> edgeWeight; // pesos para Dijkstra
 
-    // ── Paquetes en espera ────────────────────────────────────────────────────
+    // Paquetes en espera
     std::queue<Packet*> pendingPackets;
 
-    // ── Control de flujo (rescatado) ──────────────────────────────────────────
+    // Control de flujo (rescatado)
     // Guardamos el nivel de congestión reportado por gate local.
     // Cuando cambia, re-corremos Dijkstra con pesos actualizados y
     // notificamos al Lnk emisor (slowdown).
-    std::map<int,int>              lastReportedLevel;   // gate → nivel
-    std::map<int, std::set<int>>   knownEmittersOnGate; // gate → emisores conocidos
+    std::map<int,int>              lastReportedLevel;   // gate -> nivel
+    std::map<int, std::set<int>>   knownEmittersOnGate; // gate -> emisores conocidos
 
     std::map<int, std::queue<cPacket*>> pendingLS;  // gate ? cola de linkStates a enviar
     cMessage* lsFlushTimer;
 
-    // ── Handlers ──────────────────────────────────────────────────────────────
     void handleHello(cMessage* msg);
     void handleEcho(cMessage* msg);
 
@@ -85,7 +82,7 @@ private:
     void handleDataPacket(Packet* pkt);
     void handleFeedback(cMessage* fb);
 
-    // ── Helpers ───────────────────────────────────────────────────────────────
+    // Helpers
     int  congestionLevelOf(int gate, int& limitCount) const;
     void notifyLnkSlowdown(int gateIdx, int level);
     void sendFeedback(int emitter, int reportingNode, int gate, int level, int limitCount);
@@ -103,10 +100,6 @@ protected:
 
 Define_Module(Net);
 #endif /* NET */
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Ciclo de vida
-// ─────────────────────────────────────────────────────────────────────────────
 
 Net::Net() {}
 
@@ -171,10 +164,7 @@ void Net::finish() {
     recordScalar("Promedio de saltos", hopCountStats.getMean());
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Descubrimiento de vecinos (hello / echo) — igual que antes
-// ─────────────────────────────────────────────────────────────────────────────
-
+// Descubrimiento de vecinos (hello / echo)
 void Net::handleHello(cMessage* msg) {
     int inGate   = msg->getArrivalGate()->getIndex();
     int fromNode = (int)msg->par("fromNode").longValue();
@@ -193,8 +183,7 @@ void Net::handleHello(cMessage* msg) {
 }
 
 void Net::handleEcho(cMessage* msg) {
-    // El gate correcto es por donde llegó el echo (nuestro gate local hacia ese vecino),
-    // NO el fromGate del mensaje (que es el gate local del vecino remoto).
+    // El gate de vuelta es por donde llegó el echo (nuestro gate local hacia ese vecino),
     int g        = msg->getArrivalGate()->getIndex();
     int neighbor = (int)msg->par("fromNode").longValue();
 
@@ -223,13 +212,10 @@ void Net::handleEcho(cMessage* msg) {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Fase 2: Link-State flood
 // Cada nodo difunde un mensaje chico: "yo soy X, mis vecinos son {a,b,c}"
 // Se hace flooding con visited-set para no loopearse.
 // kind=7 reservado para link-state.
-// ─────────────────────────────────────────────────────────────────────────────
-
 void Net::startLinkStateFlood() {
     std::string neighborList = "";
     for (auto& kv : neighborToGate)
@@ -301,12 +287,9 @@ void Net::handleLinkState(cMessage* msg) {
     dijkstraPending = true;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Dijkstra local
 // Pesos de aristas: 1.0 base + penalización por congestión reportada.
 // La penalización se aplica sobre el gate local que sale hacia ese vecino.
-// ─────────────────────────────────────────────────────────────────────────────
-
 void Net::runDijkstra() {
     std::cerr << "[DBG-DIJKSTRA] Node " << myIndex << ": running Dijkstra, lsdb.size="
               << lsdb.size() << " lsdbReceived.size=" << lsdbReceived.size() << "\n";
@@ -341,19 +324,18 @@ void Net::runDijkstra() {
 
         if (lsdb.find(u) == lsdb.end()) continue;
         for (int v : lsdb[u]) {
-            // Peso de arista u→v:
+            // Peso de arista u->v:
             // Si u == myIndex, miramos la congestión del gate local hacia v.
             // Para el resto de aristas, peso = 1.0 (no tenemos info local).
             double w = 1.0;
             if (u == myIndex && neighborToGate.count(v)) {
                 int g = neighborToGate[v];
                 int lvl = lastReportedLevel.count(g) ? lastReportedLevel[g] : 0;
-                if      (lvl == LIMIT)  w = 10.0;  // fuerte penalización
-                else if (lvl == MEDIUM) w = 3.0;
+                if      (lvl == LIMIT)  w = 20.0;  // fuerte penalización
+                else if (lvl == MEDIUM) w = 5.0;
             }
             // Penalización también si v es vecino y reportó congestión
             // (el peso va en la arista de salida de myIndex, lo de arriba alcanza)
-
             double nd = dist[u] + w;
             if (nd < dist[v]) {
                 dist[v] = nd;
@@ -380,9 +362,6 @@ void Net::runDijkstra() {
         }
         // Si prev[cur] == -1 y cur != myIndex: inalcanzable, no agregar
     }
-
-    std::cerr << "Node " << myIndex << ": Dijkstra done, "
-              << nextHopTable.size() << " destinations reachable\n";
 }
 
 void Net::flushPending() {
@@ -393,13 +372,10 @@ void Net::flushPending() {
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Ruteo de paquetes de datos
 // Sin path array: cada nodo consulta su nextHopTable salto a salto.
 // El campo path[] del paquete ya no se usa para rutas completas;
 // lo mantenemos vacío (pathArraySize=0) para no romper la estructura.
-// ─────────────────────────────────────────────────────────────────────────────
-
 void Net::handleDataPacket(Packet* pkt) {
     int dest   = pkt->getDestination();
     int source = pkt->getSource();
@@ -431,7 +407,7 @@ void Net::handleDataPacket(Packet* pkt) {
     pkt->setHopCount(pkt->getHopCount() + 1);
 
     if (par("congestionControl").boolValue()) {
-        // ── Registrar emisor ANTES de insertar para detectar novedad ──────────
+        // Registrar emisor ANTES de insertar para detectar novedad
         bool isNew = (knownEmittersOnGate[gate].count(source) == 0);
         knownEmittersOnGate[gate].insert(source);
 
@@ -452,13 +428,10 @@ void Net::handleDataPacket(Packet* pkt) {
 
     send(pkt, "toLnk$o", gate);
 }
-// ─────────────────────────────────────────────────────────────────────────────
-// Control de flujo — rescatado y adaptado
-// El feedback ya no lleva routeIdx (no hay rutas enumeradas).
-// Lleva el gate del nodo reportante para que el emisor actualice los pesos
-// y re-corra Dijkstra si lo necesita.
-// ─────────────────────────────────────────────────────────────────────────────
 
+// Control de flujo — rescatado y adaptado
+// El feedback lleva el gate del nodo reportante para que el emisor actualice
+// los pesos y recorra Dijkstra si lo necesita.
 int Net::congestionLevelOf(int gate, int& limitCount) const {
     limitCount = 0;
     cModule* lnkMod = getParentModule()->getSubmodule("lnk", gate);
@@ -519,7 +492,7 @@ void Net::handleFeedback(cMessage* fb) {
     int level         = (int)fb->par("level").longValue();
 
     if (targetEmitter == myIndex) {
-        // Soy el emisor: actualizar pesos y re-rutear
+        // Soy el emisor: actualizar pesos y rerutear
         // El feedback nos dice que algún gate intermedio tiene congestión.
         // Actualizamos el nivel reportado para el gate de SALIDA de este nodo
         // hacia el siguiente salto al destino (eso es lo que podemos controlar).
@@ -557,15 +530,12 @@ void Net::recomputeAndNotify() {
     dijkstraPending = true;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 // Dispatcher
 // kind=0  datos
 // kind=1  feedback de congestión
 // kind=5  hello (vecino nos saluda)
 // kind=6  echo  (respuesta a nuestro hello)
 // kind=7  link-state flood
-// ─────────────────────────────────────────────────────────────────────────────
-
 void Net::handleMessage(cMessage* msg) {
     if (msg == dijkstraTimer) {
            dijkstraPending = false;
