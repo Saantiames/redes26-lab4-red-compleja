@@ -619,8 +619,33 @@ Tras varios paquetes, el buffer del gate de salida del nodo 6 supera el 80\% de 
 
 Si posteriormente el nodo 3 detecta congestión \texttt{MEDIUM} en $R_1$, enviará feedback con $\texttt{routeIdx}=1$, $\texttt{level}=1$. El nodo 0 comparará $R_0$ (\texttt{LIMIT}) con $R_1$ (\texttt{MEDIUM}) y elegirá $R_1$, enviando un slowdown con $\textit{level}=1$ que aplica $\texttt{extraDelay} = 0.5 \times 2.0 = 1.0\,\text{s}$ entre transmisiones, reduciendo la tasa de inyección a la mitad.
 
-\paragraph{Limitaciones.}
-El algoritmo es reactivo: existe un período transitorio inicial en el que los buffers pueden llenarse antes de que el primer feedback llegue al emisor. Esto es especialmente notorio para valores bajos de \texttt{interArrivalTime} (e.g.\ $0.5\,\text{s}$), donde la tasa de generación supera la capacidad de reacción del mecanismo. Adicionalmente, existe un período inicial durante el cual los paquetes generados antes de recibir el primer confirm deben encolarse en el emisor, retrasando levemente el inicio de la transmisión.
+\subsection{Prevención de loops de enrutamiento}
+
+El algoritmo evita loops de enrutamiento mediante dos mecanismos
+independientes, uno por fase.
+
+\paragraph{Durante el flooding de link-state (Fase~2).}
+El control de duplicados se implementa mediante el mapa
+\texttt{lsdbSeqNum[origin]}, que almacena el número de secuencia del
+último mensaje de link-state aceptado de cada nodo origen. Al recibir
+un LS, el nodo lo procesa y re-inunda únicamente si
+$\mathit{seq} > \mathtt{lsdbSeqNum}[\mathit{origin}]$; en caso
+contrario lo descarta sin reenviar. Esto garantiza que cada mensaje de
+link-state se propaga exactamente una vez por la red, cortando cualquier
+ciclo que pudiera formarse en la topología de flooding.
+
+\paragraph{Durante el ruteo de datos (Fase~3).}
+Los loops se evitan estructuralmente por construcción: Dijkstra sobre
+un grafo con pesos estrictamente positivos produce un árbol de caminos
+mínimos sin ciclos. La \texttt{nextHopTable} resultante asigna a cada
+destino un único gate de salida que corresponde al primer salto de un
+camino simple. Como cada nodo intermedio consulta independientemente su
+propia \texttt{nextHopTable} y los pesos son consistentes con la LSDB
+compartida, la composición de decisiones locales produce rutas globalmente
+acíclicas. Un paquete de datos no lleva información de ruta estampada
+ni contador de saltos que limite artificialmente su recorrido: la
+acyclicidad está garantizada por la estructura del árbol de Dijkstra,
+no por un mecanismo reactivo de detección.
 
 \section{Evaluación comparativa}
 \label{sec:evaluacion}
@@ -1007,7 +1032,6 @@ Nuestro algoritmo propuesto supera estos problemas mediante enrutamiento
 dinámico basado en Dijkstra que distribuye tráfico en ambas direcciones del anillo. En el Caso 1 redujo la demora E2E de 51.16 s a 6.64 s (-87\%), los saltos de 3.92 a 3.0 (-23\%), y el buffer máximo de 190 a 9 paquetes (-95.3\%), permitiendo procesar 377 paquetes versus 196 del original como demuestra la tabla \ref{tab:comparacion-real}. En el Caso 2, logró mejoras sostenidas de 37\% a 88\% en demora para cargas 
 moderadas, pudiendo alcanzar un throughput significativamente mejor (398 vs 199 en i = 0.5 s) (Figura \ref{fig:caso2-comparacion-throughput}. 
 El algoritmo mantiene estabilidad a través de todos los \texttt{Inter-Arrival} experimentados. Resultado deseable para la escalabilidad del algoritmo.
-
 
 
 \section*{Agradecimientos}
