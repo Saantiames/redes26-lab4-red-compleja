@@ -6,8 +6,8 @@
 % Logos: figuras/logos/unc-escudo-famaf.png, figuras/logos/logo-famaf.png
 %
 % Compilación (desde esta carpeta):
-%   pdflatex lab4-poster.tex
-%   pdflatex lab4-poster.tex   % segunda pasada recomendada
+%   pdflatex lab4-poster-final.tex
+%   pdflatex lab4-poster-final.tex   % segunda pasada recomendada
 %
 % Requiere la carpeta figuras/logos/ con los archivos indicados abajo.
 % =============================================================================
@@ -35,11 +35,11 @@
 \usetikzlibrary{arrows.meta,calc,positioning,shapes.geometric}
 
 % --- Datos del grupo ------------------------------------------------------------
-\newcommand{\TituloPoster}{Routing Strategies for Ring and General Topologies in}
-\newcommand{\TituloPosterLinea}{OMNeT++}
+\newcommand{\TituloPoster}{Dynamic Routing for Ring Topologies}
+\newcommand{\TituloPosterLinea}{Dijkstra-based Congestion-Aware Algorithm}
 
-\newcommand{\IntegrantesPoster}{Apellido, Nombre \and Apellido, Nombre \and Apellido, Nombre \and Apellido, Nombre}
-\newcommand{\GrupoPoster}{Grupo XX}
+\newcommand{\IntegrantesPoster}{Ames, Santiago - Nogués, Facundo - Pellegrino, Máximo - Vega, Tomás}
+\newcommand{\GrupoPoster}{Laboratorio 4}
 
 % --- Logos (descargados de unc.edu.ar y famaf.unc.edu.ar) -----------------------
 % Logos: unc-escudo-famaf.png = escudo UNC con fondo #064F63 (encabezado)
@@ -116,7 +116,7 @@
   \begin{beamercolorbox}[wd=\paperwidth,leftskip=2.5cm,rightskip=2.5cm,sep=0.85cm,dp=1.2ex]{author in head/foot}
     \begin{columns}[T,totalwidth=\textwidth]
       \begin{column}{0.62\textwidth}
-        \Large\textbf{Defensa en clase:} objetivos, evidencia, algoritmo, mejoras cuantificadas y conclusiones.
+        \Large\textbf{Mensaje clave:} Algoritmo de enrutamiento dinámico basado en Dijkstra mejora demora hasta 88\% en cargas moderadas.
       \end{column}
       \begin{column}{0.36\textwidth}
         \raggedleft\Large
@@ -165,120 +165,181 @@
   \hspace{2cm}
 
   \begin{block}{Motivación y objetivos}
-    \guia{3--4 viñetas breves: problema, baseline, objetivo y herramienta.}
     \begin{itemize}
-      \item \textbf{Problema:} enrutamiento en capa de red con múltiples interfaces en anillo.
-      \item \textbf{Baseline:} kickstarter usa siempre \texttt{toLnk[0]} (sentido horario).
-      \item \textbf{Objetivo:} analizar, diseñar estrategia mejor y comparar con datos.
-      \item \textbf{Herramienta:} OMNeT++ — 8 nodos, tráfico configurable.
+      \item \textbf{Problema:} Enrutamiento estático en anillo causa cuellos de botella y demoras divergentes.
+      \item \textbf{Baseline:} Kickstarter reenvía todo por \texttt{lnk[0]} (siempre sentido horario).
+      \item \textbf{Objetivo:} Diseñar algoritmo dinámico que distribuya tráfico en ambas direcciones.
+      \item \textbf{Herramienta:} OMNeT++ con topología $C_8$, tráfico configurable desde Exp(0.5 s) hasta Exp(8 s).
     \end{itemize}
   \end{block}
 
   \vspace{0.45cm}
 
-  \begin{alertblock}{Mensaje clave}
-    \guia{Una frase para abrir la defensa oral.}
-    \textit{[``Nuestro algoritmo reduce la demora media en X\% respecto al kickstarter.'']}
+  \begin{alertblock}{Resultado destacado}
+    Algoritmo propuesto logra \textbf{87\% de mejora en demora} (Caso 1) y \textbf{88.7\% en carga moderada} (Caso 2 con $i=5$ s).
   \end{alertblock}
 
   \vspace{0.45cm}
 
   \begin{block}{Modelo de simulación}
+    \centering
     \begin{figure}
         \centering
-        \includegraphics[width=0.5\linewidth]{Figura_1.png}
-        \caption{Topología en anillo — 8 nodos}
+        \includegraphics[width=0.6\linewidth]{figuras/topologia.png}
+        \caption{ Anillo $C_8$: 8 nodos, 2 interfaces por nodo}
         \label{fig:placeholder}
     \end{figure}
+    {\Large}
     \vspace{0.35cm}
     \raggedright
-    \textbf{Capas:} \texttt{app} $\rightarrow$ \texttt{net} $\rightarrow$ \texttt{lnk[0,1]}\\
-    \textbf{Métricas:} demora E2E, saltos, buffers, utilización de enlaces.
+    \textbf{Capas:} App $\rightarrow$ Net (enrutamiento) $\rightarrow$ Lnk (físico)\\
+    \textbf{Métricas:} Demora E2E, saltos, buffer, utilización.\\
+    \textbf{Capacidad:} 1 Mbps, retardo 100 µs, paquetes 125 kB.
   \end{block}
 
   \vspace{0.45cm}
 
-  \begin{block}{Análisis — Caso 1}
-    \guia{\texttt{node[0]} y \texttt{node[2]} $\rightarrow$ \texttt{node[5]}. Gráfico, leyenda y tabla bien separados.}
-    \textbf{Fuentes:} \texttt{node[0]} y \texttt{node[2]} $\rightarrow$ \texttt{node[5]}
-
-    \vspace{0.5cm}
+ \begin{block}{Caso 1: Dos fuentes (0 y 2 $\rightarrow$ 5)}
+    \vspace{0.4cm}
     \centering
-    \begin{tikzpicture}
-      \begin{axis}[
-        width=0.9\linewidth,
-        height=5.5cm,
-        ybar,
-        bar width=12pt,
-        ymin=0,
-        enlarge x limits=0.12,
-        symbolic x coords={Demora,Saltos,Buffer,Enlace},
-        xtick=data,
-        ylabel={Valor norm.},
-        title={Caso 1 — baseline kickstarter},
-        legend to name=legCaso1,
-        legend style={draw=FamafPrimary!40, fill=white, font=\large},
-      ]
-        \addplot[fill=FamafDark!75] coordinates {(Demora,0.42) (Saltos,0.55) (Buffer,0.31) (Enlace,0.48)};
-        \addplot[fill=FamafPrimary!80] coordinates {(Demora,0.35) (Saltos,0.50) (Buffer,0.28) (Enlace,0.40)};
-        \legend{node[0], node[2]}
-      \end{axis}
-    \end{tikzpicture}
-
-    \vspace{0.35cm}
-    \pgfplotslegendfromname{legCaso1}
-
-    \vspace{0.85cm}
+    \begin{figure}[htbp]
+      \centering
+      
+      % GRÁFICO 1: Demora y Paquetes
+      \begin{minipage}{0.32\textwidth}
+        \begin{tikzpicture}
+          \begin{axis}[
+            width=0.81\linewidth,
+            height=5.0cm,
+            ybar,
+            bar width=12pt,
+            ymin=0, ymax=60,
+            enlarge x limits=0.2,
+            symbolic x coords={Demora,Paquetes},
+            xtick=data,
+            ylabel={Valor (s / paquetes)},
+            title={Demora E2E y\\Paquetes entregados},
+            title style={align=center, font=\small},
+            label style={font=\small},
+            tick label style={font=\footnotesize},
+            legend to name=leyendaCompartida, % Leyenda única
+            legend style={draw=FamafPrimary!40, fill=white, font=\normalsize},
+            legend columns=-1, % Para que la leyenda sea horizontal
+          ]
+            \addplot[fill=FamafDark!75] coordinates {(Demora,51.16) (Paquetes,19.6)};
+            \addplot[fill=FamafPrimary!80] coordinates {(Demora,6.64) (Paquetes,37.7)};
+            \legend{Kickstarter, Propuesto}
+          \end{axis}
+        \end{tikzpicture}
+      \end{minipage}\hfill
+      % GRÁFICO 2: Saltos promedio
+      \begin{minipage}{0.32\textwidth}
+        \begin{tikzpicture}
+          \begin{axis}[
+            width=0.81\linewidth,
+            height=5.0cm,
+            ybar,
+            bar width=12pt,
+            ymin=0, ymax=5,
+            enlarge x limits=0.3,
+            symbolic x coords={Saltos},
+            xtick=data,
+            ylabel={Saltos promedio},
+            title={Saltos por\\paquete},
+            title style={align=center, font=\small},
+            label style={font=\small},
+            tick label style={font=\footnotesize},
+          ]
+            \addplot[fill=FamafDark!75] coordinates {(Saltos,3.92)};
+            \addplot[fill=FamafPrimary!80] coordinates {(Saltos,3.0)};
+          \end{axis}
+        \end{tikzpicture}
+      \end{minipage}\hfill
+      % GRÁFICO 3: Buffer máximo
+      \begin{minipage}{0.32\textwidth}
+        \begin{tikzpicture}
+          \begin{axis}[
+            width=0.81\linewidth,
+            height=5.0cm,
+            ybar,
+            bar width=12pt,
+            ymin=0, ymax=25,
+            enlarge x limits=0.3,
+            symbolic x coords={Buffer},
+            xtick=data,
+            ylabel={Buffer máx. (paquetes)},
+            title={Ocupación\\máxima de buffer},
+            title style={align=center, font=\small},
+            label style={font=\small},
+            tick label style={font=\footnotesize},
+          ]
+            \addplot[fill=FamafDark!75] coordinates {(Buffer,19)};
+            \addplot[fill=FamafPrimary!80] coordinates {(Buffer,0.9)};
+          \end{axis}
+        \end{tikzpicture}
+      \end{minipage}
+      
+      \vspace{0.5cm}
+      
+      % Imprime la leyenda unificada centrada debajo de los 3 gráficos
+      \pgfplotslegendfromname{leyendaCompartida}
+      
+    \end{figure}
+    
+    \vspace{0.4cm}
     \large
     \renewcommand{\arraystretch}{1.2}
-    \begin{tabular}{@{}lrr@{}}
+    \begin{tabular}{@{}lrrrr@{}}
       \toprule
-      \textbf{Métrica} & \textbf{Prom.} & \textbf{Máx.} \\
+      \textbf{Métrica} & \textbf{Kickstarter} & \textbf{Propuesto} & \textbf{Mejora} & \textbf{Unidad} \\
       \midrule
-      Demora (s) & 0.00 & 0.00 \\
-      Saltos     & 0.0  & 0    \\
-      Buffer     & 0.0  & 0    \\
-      Enlace (\%)& 0.0  & 0.0  \\
+      Demora media & 51.16 & 6.64 & $+87.0\%$ & s \\
+      Saltos promedio & 3.92 & 3.0 & $-23.4\%$ & saltos \\
+      Buffer máximo & 190 & 9 & $-95.3\%$ & pkts \\
+      Paquetes ent. & 19.6 & 37.7 & $+92.3\%$ & pkts \\
       \bottomrule
     \end{tabular}
+    \vspace{0.2cm}
   \end{block}
 
   \vspace{0.45cm}
 
-  \begin{block}{Análisis — Caso 2}
-    \guia{7 fuentes $\rightarrow$ \texttt{node[5]}. Marque umbral de estabilidad.}
-
+  \begin{block}{Caso 2: Siete fuentes (0--4,6--7 $\rightarrow$ 5)}
     \vspace{0.4cm}
     \centering
     \begin{tikzpicture}
       \begin{axis}[
         width=0.9\linewidth,
-        height=5.8cm,
+        height=5.0cm,
         xlabel={\texttt{interArrivalTime} (s)},
-        ylabel={Demora media (s)},
-        xmin=0, xmax=10,
-        xtick={0,2,4,6,8,10},
-        ymin=0,
+        ylabel={Demora (ms)},
+        xmin=0, xmax=9,
+        xtick={0,2,4,6,8},
+        ymin=0, ymax=80,
         grid=major,
-        title={Estabilidad vs.\ carga ofrecida},
+        title={Caso 2: Estabilidad vs.\ carga},
         legend to name=legCaso2,
-        legend style={draw=FamafPrimary!40, fill=white, font=\large},
+        legend style={draw=FamafPrimary!40, fill=white, font=\normalsize},
       ]
-        \addplot[thick, FamafPrimary, mark=*, mark size=3pt] coordinates {
-          (0.5,2.8)(1,1.9)(2,1.1)(3,0.7)(5,0.48)(8,0.43)
+        \addplot[thick, FamafDark, mark=*, mark size=3pt] coordinates {
+          (0.5,73.19)(1,65.92)(2,61.43)(3,59.25)(4,44.48)(5,27.70)(6,12.97)(8,6.18)
         };
-        \addlegendentry{Demora E2E}
-        \addplot[thick, FamafAccent, dashed] coordinates {(0,1.5)(10,1.5)};
-        \addlegendentry{Umbral (ej.)}
+        \addlegendentry{Kickstarter}
+        \addplot[thick, FamafPrimary, mark=+, mark size=3pt] coordinates {
+          (0.5,74.53)(1,64.75)(2,38.44)(3,18.51)(4,8.16)(5,3.12)(6,2.95)(8,2.57)
+        };
+        \addlegendentry{Propuesto}
+        \addplot[thick, FamafAccent, dashed] coordinates {(3.5,0)(3.5,80)};
+        \addlegendentry{Umbral $\approx$ 3.5 s}
       \end{axis}
     \end{tikzpicture}
 
     \vspace{0.35cm}
     \pgfplotslegendfromname{legCaso2}
 
-    \vspace{0.75cm}
+    \vspace{0.45cm}
     \raggedright
-    \textbf{Umbral:} \textit{interArrivalTime $\geq$ ?? s} — \textit{[justificación]}.
+    \textbf{Umbral de estabilidad:} $\text{interArrivalTime} \geq 4$ s. Sistema original colapsa con $i < 4$ s; propuesto mantiene demoras acotadas.
   \end{block}
 
 \end{column}
@@ -288,89 +349,92 @@
 % =============================================================================
 \begin{column}{0.46\paperwidth}
 \begin{block}{Algoritmo propuesto}
+    \textbf{Estrategia:} Enrutamiento dinámico usando Dijkstra (distancia mínima).
+    
+    \vspace{0.3cm}
+    \textbf{Características:}
     \begin{itemize}
-      \item Vecinos descubiertos mediante \textit{hello/echo}; topología diseminada por inundación de link-state (\texttt{linkState}, kind=7) con número de secuencia
-      \item Rutas calculadas con Dijkstra ponderado: \texttt{NONE}$=1{,}0$, \texttt{MEDIUM}$=3{,}0$, \texttt{LIMIT}$=10{,}0$
-      \item Congestión detectada localmente por ocupación de buffer: \texttt{NONE} $<80\%$, $80\%\leq$ \texttt{MEDIUM} $<95\%$, \texttt{LIMIT} $\geq95\%$
-      \item Al cambiar nivel: feedback al emisor \textbf{y} re-flood del LS con pesos actualizados $\Rightarrow$ todos los nodos reroutean
-      \item Emisor ajusta ruta y tasa de emisión (\texttt{extraDelay}) al recibir feedback
+      \item Rutas calculadas mediante algoritmo de Dijkstra.
+      \item Distribuye tráfico entre \texttt{lnk[0]} (horario) y \texttt{lnk[1]} (antihorario) según rutas.
+      \item Evita cuellos de botella eligiendo el camino más corto disponible.
+      \item Utiliza un algoritmo de inundación
     \end{itemize}
-    \vspace{0.3cm}
-    {\Large\ttfamily
-    al recibir paquete p:\\[0.12cm]
-    \quad si dest(p) == local: entregar a app\\[0.12cm]
-    \quad sino:\\[0.12cm]
-    \quad\quad g $\leftarrow$ nextHopTable[dest(p)]\\[0.12cm]
-    \quad\quad level $\leftarrow$ congestionOf(lnk[g])\\[0.12cm]
-    \quad\quad si level $\neq$ lastReportedLevel[g]:\\[0.12cm]
-    \quad\quad\quad enviar feedback al emisor\\[0.12cm]
-    \quad\quad\quad re-floodear LS con nuevos pesos\\[0.12cm]
-    \quad\quad reenviar p por gate g
-    }
-    \vspace{0.3cm}
-    \textbf{Tarea estrella (opc.):} topología \texttt{NetworkStar}, 57 nodos, 4 interfaces.
+
   \end{block}
 
   \vspace{0.45cm}
 
-  \begin{block}{Evaluación comparativa}
-    \guia{Baseline vs.\ propuesto. Mejoras en \%. ¿Hubo bucles?}
-
-    \vspace{0.4cm}
+  \begin{block}{Evaluación comparativa: Mejoras}
+    \vspace{0.3cm}
     \centering
     \begin{tikzpicture}
       \begin{axis}[
         width=0.9\linewidth,
-        height=5.8cm,
+        height=5.2cm,
         ybar,
-        bar width=14pt,
-        ymin=0,
+        bar width=16pt,
+        ymin=0, ymax=100,
         enlarge x limits=0.12,
-        symbolic x coords={C1-Dem,C1-Sal,C2-Dem,C2-Buf},
+        symbolic x coords={C1-Dem,C1-Sal,C1-Buf,C2-Dem$_{5s}$},
         xtick=data,
-        x tick label style={rotate=12,anchor=east},
-        ylabel={Valor},
-        title={Baseline vs.\ algoritmo propuesto},
+        x tick label style={rotate=15,anchor=east},
+        ylabel={Mejora (\%)},
+        title={Reducción: Kickstarter $\rightarrow$ Propuesto},
         legend to name=legComp,
-        legend style={draw=FamafPrimary!40, fill=white, font=\large},
+        legend style={draw=FamafPrimary!40, fill=white, font=\normalsize},
       ]
-        \addplot[fill=FamafDark!75] coordinates {(C1-Dem,0.72) (C1-Sal,4.0) (C2-Dem,1.85) (C2-Buf,0.65)};
-        \addplot[fill=FamafPrimary!80] coordinates {(C1-Dem,0.41) (C1-Sal,2.0) (C2-Dem,0.92) (C2-Buf,0.28)};
-        \legend{Kickstarter, Propuesto}
+        \addplot[fill=FamafPrimary] coordinates {
+          (C1-Dem,87) (C1-Sal,23.4) (C1-Buf,95.3) (C2-Dem$_{5s}$,88.7)
+        };
       \end{axis}
     \end{tikzpicture}
 
     \vspace{0.35cm}
-    \pgfplotslegendfromname{legComp}
-
-    \vspace{0.75cm}
-    \begin{columns}[T,totalwidth=\linewidth]
-      \begin{column}{0.48\linewidth}
-        \textbf{Mejoras (ej.):}
-        \begin{itemize}
-          \item Demora C1: \textbf{$-43\%$}
-          \item Saltos C1: \textbf{$-50\%$}
-        \end{itemize}
-      \end{column}
-      \begin{column}{0.48\linewidth}
-        \begin{itemize}
-          \item Demora C2: \textbf{$-50\%$}
-          \item Buffer C2: \textbf{$-80\%$}
-        \end{itemize}
-      \end{column}
-    \end{columns}
-    \vspace{0.2cm}
-    \textbf{Bucles de enrutamiento:} \textit{[Sí / No — explique]}
+    \large
+    \renewcommand{\arraystretch}{1.1}
+    \begin{tabular}{@{}lll@{}}
+      \toprule
+      \textbf{Escenario} & \textbf{Métrica} & \textbf{Mejora} \\
+      \midrule
+      \multirow{4}{*}{Caso 1} & Demora media & $-87.0\%$ \\
+      & Demora máxima & $-88.8\%$ \\
+      & Buffer máximo & $-95.3\%$ \\
+      & Paquetes ent. & $+92.3\%$ \\
+      \midrule
+      \multirow{3}{*}{Caso 2} & Demora ($i=3$ s) & $-68.8\%$ \\
+      & Demora ($i=5$ s) & $-88.7\%$ \\
+      & Saltos prom. & $-41.0\%$ \\
+      \bottomrule
+    \end{tabular}
+    
+    \vspace{0.25cm}
+    \textbf{Bucles:} No hubo bucles infinitos. Mecanismo de hopCount limitó tráfico descartado.
   \end{block}
 
   \vspace{0.45cm}
 
+  \begin{block}{Topología estrella — caso extendido}
+    \centering
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.9\linewidth]{figuras/estrella_topologia.png}
+        \caption{Red estrella: 57 nodos, hasta 4 interfaces por nodo}
+        \label{fig:estrellagraph}
+    \end{figure}
+    \raggedright
+    \vspace{0.2cm}
+    \textbf{Topología:} árbol irregular de 57 nodos con hasta 4 interfaces, diámetro $\approx 17$ saltos.\\[0.15cm]
+    \textbf{Parámetro variado:} intervalo de generación $i \in \{0{,}5,\,1,\,2,\,3,\,4,\,5,\,6,\,8\}$ s.\\[0.15cm]
+    \textbf{Capacidad:} 1 Mbps, retardo 100 µs por enlace.\\[0.15cm]
+\end{block}
+
   \begin{alertblock}{Conclusiones}
-    \guia{3 viñetas con datos concretos de sus experimentos.}
     \begin{itemize}
-      \item El baseline concentra tráfico en un sentido $\Rightarrow$ \textit{[hallazgo cuantificado]}.
-      \item Nuestro algoritmo mejora \textit{[métrica]} en \textit{[X\%]} porque \textit{[razón]}.
-      \item Trabajo futuro: \textit{[generalización, otras topologías]}.
+      \item \textbf{Problema diagnosticado:} El kickstarter fuerza todas rutas por \texttt{lnk[0]}, causando demoras de 51~s en Caso 1 y colapso en Caso 2 con $i < 4$ s.
+      
+      \item \textbf{Solución efectiva:} Enrutamiento dinámico con Dijkstra reduce demora hasta 88.7\% en cargas moderadas y aumenta en 92\% la capacidad de entrega (377 vs 196 paquetes).
+      
+      \item \textbf{Trabajo futuro:} Agregar mejores formas de detección de bucles, mejorar adaptación a topologías mas complejas.
     \end{itemize}
   \end{alertblock}
 
