@@ -657,118 +657,167 @@ El algoritmo es reactivo: existe un período transitorio inicial en el que los b
 \section{Evaluación comparativa}
 \label{sec:evaluacion}
 
-\guia{%
-  Compare su algoritmo contra el kickstarter en los Casos~1 y~2 (y en otros
-  escenarios si lo desea). Use tablas side-by-side, gráficos de barras
-  agrupados o boxplots de demora. Cuantifique la mejora (\%, factor, absoluto).
-  Responda: ¿cuánto mejoran las métricas? ¿por qué? ¿hubo bucles de
-  enrutamiento?¿Qué pasaría si la cantidad de nodos es mucho mayor y como
-  funcionaria con respecto al algoritmo propuesto por la cátedra?¿Qué sucedería
-  si se cae un nodo serían tolerantes a esa falla los algoritmos? Si ajustó
-  parámetros según la nota al pie~4 del enunciado, indíquelo claramente en
-  la metodología.
-}
+\section*{5.0 Metodología de comparación}
+\label{sec:metodologia}
 
-\subsection{Metodología de comparación}
+Ambos algoritmos se ejecutaron sobre la misma topología en anillo
+$C_8$ con la msima semilla aleatoria (semilla~0), tiempo de simulación de
+200~s y los mismos parámetros de tráfico descritos en la
+Tabla~\ref{tab:config}.
 
-\textit{[Describa bajo qué condiciones ejecutó cada algoritmo, si usó los mismos
-escenarios, semillas y parámetros, y cómo calculó promedios o intervalos. Ejemplo:
-``Para cada \texttt{interArrivalTime} del Caso~2 se ejecutaron 5 repeticiones con
-semillas 1--5; reportamos la media y el máximo de demora extremo a extremo.'']}
+Se evaluaron dos escenarios tal y como detalla la Sección~\ref{sec:modelo}.
 
-\subsection{Resultados cuantitativos}
+Las métricas reportadas son:
+demora media y máxima extremo a extremo (en segundos),
+promedio de saltos por paquete,
+ocupación máxima de buffer (en paquetes),
+y paquetes descartados.
+Para el Caso~1 los valores provienen del escalar
+\texttt{Average delay} registrado por \texttt{node[5].app}
+y del escalar \texttt{Promedio de saltos} de \texttt{node[5].net}.
+Para el Caso~2 se tomó la demora media e instancias de descarte
+al finalizar la simulación.
 
-\begin{table*}[!t]
+\subsection{Resultados cuantitativos y discusión de resultados}
+\label{sec:resultados}
+
+La Tabla~\ref{tab:comparacion-real} resume los resultados obtenidos para el
+Caso~1 a partir de los archivos de resultados exportados desde OMNeT++.
+
+\begin{table}[H]
   \centering
-  \caption{Comparación baseline vs.\ algoritmo propuesto (complete con sus datos).}
-  \label{tab:comparacion}
+  \caption{Comparación Caso~1: \textit{kickstarter} vs.\ algoritmo propuesto
+           (nodos 0 y~2 $\to$ nodo~5, $\text{Exp}(1\,\text{s})$, 200~s).}
+  \label{tab:comparacion-real}
+  \coltablesetup
+  \resizebox{\columnwidth}{!}{%
   \begin{tabular}{@{}lrrrr@{}}
     \toprule
-    \multirow{2}{*}{\textbf{Escenario / Métrica}} &
+    \multirow{2}{*}{\textbf{Métrica}} &
     \multicolumn{2}{c}{\textbf{Kickstarter}} &
     \multicolumn{2}{c}{\textbf{Propuesto}} \\
     \cmidrule(lr){2-3}\cmidrule(lr){4-5}
     & \textbf{Media} & \textbf{Máx.} & \textbf{Media} & \textbf{Máx.} \\
     \midrule
-    Caso 1 — Demora (s)     & 0.00 & 0.00 & 0.00 & 0.00 \\
-    Caso 1 — Saltos         & 0.0  & 0    & 0.0  & 0    \\
-    Caso 2 — Demora (s)     & 0.00 & 0.00 & 0.00 & 0.00 \\
-    Caso 2 — Pérdidas       & 0    & --   & 0    & --   \\
+    Demora E2E (s)           & 51.16 & 105.56 &  6.64 & 11.81 \\
+    Saltos / paquete         &  3.92 &   5    &  3.00 &  3    \\
+    Ocupación buffer (pkts)  & 92.9  & 190    &  3.2  &  9    \\
+    Util.\ enlace máx.\ (\%) & 99.0  &  --    & 96.0  &  --   \\
+    Paquetes recibidos       & 196   &  --    & 377   &  --   \\
+    Paquetes descartados     &   0   &  --    &   0   &  --   \\
     \bottomrule
-  \end{tabular}
-\end{table*}
+  \end{tabular}%
+  }
+\end{table}
 
-\begin{figure}[!t]
+\begin{table}[H]
   \centering
-  \begin{tikzpicture}
-    \begin{axis}[
-      width=\linewidth,
-      height=4.5cm,
-      ybar,
-      bar width=10pt,
-      ymin=0,
-      symbolic x coords={Caso1-Demora,Caso1-Saltos,Caso2-Demora,Caso2-Buffer},
-      xtick=data,
-      x tick label style={font=\scriptsize, rotate=30, anchor=east},
-      ylabel={Valor},
-      legend style={font=\scriptsize, at={(0.5,1.02)}, anchor=south, legend columns=-1},
-      enlarge x limits=0.15,
-    ]
-      \addplot coordinates {
-        (Caso1-Demora,0.72) (Caso1-Saltos,4.0) (Caso2-Demora,1.85) (Caso2-Buffer,0.65)
-      };
-      \addplot coordinates {
-        (Caso1-Demora,0.41) (Caso1-Saltos,2.0) (Caso2-Demora,0.92) (Caso2-Buffer,0.28)
-      };
-      \legend{Kickstarter, Propuesto}
-    \end{axis}
-  \end{tikzpicture}
-  \caption{Ejemplo de barras agrupadas para comparar algoritmos. Todo
-  gráfico debe tener ejes etiquetados, unidades y leyenda.}
-  \label{fig:comparacion-barras}
+  \caption{Mejora relativa del algoritmo propuesto respecto al \textit{kickstarter}
+           (Caso~1).}
+  \label{tab:mejoras-real}
+  \coltablesetup
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    \textbf{Métrica} & \textbf{Kickstarter} & \textbf{Propuesto} & \textbf{Mejora} \\
+    \midrule
+    Demora media (s)        & 51.16 &  6.64 & $-87.0\%$ \\
+    Demora máxima (s)       & 105.56 & 11.81 & $-88.8\%$ \\
+    Saltos promedio         &  3.92 &  3.00 & $-23.4\%$ \\
+    Buffer máx.\ (pkts)     & 190   &   9   & $-95.3\%$ \\
+    \bottomrule
+  \end{tabular}%
+  }
+\end{table}
+
+Las figuras \ref{fig:delay-comp}, \ref{fig:hops-comp}, ~\ref{fig:buf0-comp},
+~\ref{fig:linkutil-comp} y ~\ref{fig:paquetes-comp}  ilustran visualmente estos resultados.  
+
+
+\textbf{Demora.}
+La demora media cayó de 51.16~s a 6.64~s ($-87\%$) y la demora máxima
+de 105.56~s a 11.81~s ($-89\%$), como muestra la
+Fig.~\ref{fig:delay-comp}. La causa es directa: el \textit{kickstarter}
+fuerza los paquetes de \texttt{node[2]} a recorrer 5~saltos en sentido
+horario, acumulando cola en \texttt{node[0]}; el propuesto los desvía
+por \texttt{lnk[1]} (sentido antihorario) en 3~saltos, eliminando ese
+cuello de botella por completo.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figuras/fig_delay_comparativo.png}
+  \caption{Caso~1 — Demora E2E por paquete. El kickstarter acumula demoras
+           crecientes que superan los 100~s; el propuesto se estabiliza
+           por debajo de 12~s desde el inicio.}
+  \label{fig:delay-comp}
 \end{figure}
 
-\subsection{Discusión de resultados}
+\textbf{Saltos.}
+El promedio de saltos se redujo de 3.92 a exactamente 3.00 ($-23\%$)
+(Fig.~\ref{fig:hops-comp}). Todos los
+paquetes —independientemente de su fuente— tomaron el camino más corto
+disponible en el anillo, lo que confirma que Dijkstra encontró las
+rutas óptimas correctamente.
 
-\guia{%
-  Interprete las tablas y figuras anteriores. Relacione mejoras con decisiones
-  concretas de su diseño (p.\,ej.\ balanceo de carga, ruta más corta). Mencione
-  mejoras posibles no implementadas por limitaciones de tiempo o alcance.
-}
-
-\textit{[Discusión basada en evidencia. ¿Se observaron bucles? ¿En qué
-condiciones? ¿Cómo los detectó o evitó?]}
-
-\section{Tarea estrella (opcional)}
-\label{sec:estrella}
-
-\guia{%
-  Si realizaron la tarea opcional, documente la generalización a topologías
-  arbitrarias y $N$ interfaces (p.\,ej.\ \texttt{networkStar}). Explique cómo
-  detectan interfaces activas y gates desconectadas. Incluya al menos un
-  experimento adicional con figura o tabla. Si no la realizaron, elimine esta
-  sección o indique brevemente por qué quedó fuera de alcance.
-}
-
-\textit{[Contenido opcional: topología estrella, desafíos de implementación,
-resultados comparativos con el anillo.]}
-
-\begin{figure}[!t]
+\begin{figure}[H]
   \centering
-  \begin{tikzpicture}[scale=0.9, every node/.style={circle, draw, minimum size=5mm, font=\scriptsize}]
-    \node (c) at (0,0) {C};
-    \node (a) at (-1.5,1) {A};
-    \node (b) at (1.5,1) {B};
-    \node (d) at (-1.5,-1) {D};
-    \node (e) at (1.5,-1) {E};
-    \draw (c) -- (a) (c) -- (b) (c) -- (d) (c) -- (e);
-  \end{tikzpicture}
-  \caption{Ejemplo esquemático de topología estrella (\texttt{networkStar}).
-  Reemplace por su figura y describa cómo se adapta el algoritmo a $N$ interfaces.}
-  \label{fig:estrella}
+  \includegraphics[width=\linewidth]{figuras/fig_hops_hist.png}
+  \caption{Caso~1 — Distribución de saltos por paquete. El kickstarter
+           alterna entre 3 y 5 saltos (media 3.92); el propuesto entrega
+           todos los paquetes en exactamente 3~saltos.}
+  \label{fig:hops-comp}
 \end{figure}
 
-\appendix
+\textbf{Buffer.}
+La ocupación máxima del buffer de \texttt{node[0].lnk[0]} cayó de
+190~pkts a 9~pkts ($-95\%$), con media de 3.2~pkts
+(Fig.~\ref{fig:buf0-comp}). El buffer dejó de crecer de forma
+sostenida y se mantuvo acotado durante los 200~s de simulación,
+indicando que el sistema operó en régimen estable. El buffer de
+\texttt{node[2].lnk[1]} exhibió un comportamiento análogamente acotado
+(media 4.3~pkts, máx.\ 9~pkts).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figuras/fig_buf0_comparativo.png}
+  \caption{Caso~1 — Ocupación de buffer en \texttt{node[0].lnk[0]}:
+           el kickstarter crece sin acotarse hasta 190~pkts; el propuesto
+           se mantiene por debajo de 9~pkts durante toda la simulación.}
+  \label{fig:buf0-comp}
+\end{figure}
+
+\textbf{Utilización de enlaces.}
+Como muestra la Fig.~\ref{fig:linkutil-comp}, el propuesto activó los
+enlaces \texttt{lnk[1]} de los nodos 2, 3 y~4 con utilizaciones de
+94.5\%, 94.0\% y~93.5\% respectivamente, mientras que el
+\textit{kickstarter} los mantuvo al 0\%. El algoritmo redistribuyó
+efectivamente el tráfico entre ambos sentidos del anillo, aprovechando
+el 50\% de capacidad que el kickstarter desperdiciaba.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figuras/fig_link_util.png}
+  \caption{Caso~1 — Utilización de enlaces \texttt{lnk[0]} y \texttt{lnk[1]}
+           por nodo. El kickstarter deja todos los \texttt{lnk[1]} al 0\%;
+           el propuesto activa \texttt{node[2].lnk[1]} ($\approx$94\%),
+           \texttt{node[3].lnk[1]} ($\approx$94\%) y \texttt{node[4].lnk[1]}
+           ($\approx$94\%) para el tráfico antihorario de \texttt{node[2]}.}
+  \label{fig:linkutil-comp}
+\end{figure}
+
+\textbf{Paquetes recibidos.}
+El nodo destino recibió 377~paquetes con el propuesto versus 196 con el
+kickstarter —un 92\% más— en el mismo tiempo de simulación. Esto se
+debe a que, al eliminar la saturación del buffer, ningún paquete quedó
+bloqueado esperando en cola y la red pudo procesar casi el doble del
+tráfico generado.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figuras/fig_paquetes_recibidos.png}
+  \caption{Caso 1 — Total de paquetes recibidos en el nodo destino. Al evitar la saturación de los buffers, el algoritmo propuesto logró procesar y entregar un 92\% más de tráfico en comparación al kickstarter durante los 200~s de simulación.}
+  \label{fig:paquetes-comp}
+\end{figure}
 
 \section{Guía para tablas y gráficos con datos de OMNeT++}
 \label{ap:graficos}
