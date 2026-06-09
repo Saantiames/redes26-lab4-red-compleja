@@ -184,10 +184,12 @@
   \vspace{0.45cm}
 
   \begin{block}{Modelo de simulación}
-    \guia{Diagrama + parámetros del \texttt{omnetpp.ini}. Reutilice figuras del paper.}
-    \centering
-    \RingTopology\\[0.3cm]
-    {\Large Topología en anillo — 8 nodos}
+    \begin{figure}
+        \centering
+        \includegraphics[width=0.5\linewidth]{Figura_1.png}
+        \caption{Topología en anillo — 8 nodos}
+        \label{fig:placeholder}
+    \end{figure}
     \vspace{0.35cm}
     \raggedright
     \textbf{Capas:} \texttt{app} $\rightarrow$ \texttt{net} $\rightarrow$ \texttt{lnk[0,1]}\\
@@ -287,9 +289,10 @@
 \begin{column}{0.46\paperwidth}
 \begin{block}{Algoritmo propuesto}
     \begin{itemize}
-      \item Rutas descubiertas mediante inundación (\textit{flood/confirm}) en \texttt{initialize()}, almacenadas en \texttt{routeCache[dest]}
+      \item Vecinos descubiertos mediante \textit{hello/echo}; topología diseminada por inundación de link-state (\texttt{linkState}, kind=7) con número de secuencia
+      \item Rutas calculadas con Dijkstra ponderado: \texttt{NONE}$=1{,}0$, \texttt{MEDIUM}$=3{,}0$, \texttt{LIMIT}$=10{,}0$
       \item Congestión detectada localmente por ocupación de buffer: \texttt{NONE} $<80\%$, $80\%\leq$ \texttt{MEDIUM} $<95\%$, \texttt{LIMIT} $\geq95\%$
-      \item Feedback enviado al emisor con prioridad alta (buffer de control separado)
+      \item Al cambiar nivel: feedback al emisor \textbf{y} re-flood del LS con pesos actualizados $\Rightarrow$ todos los nodos reroutean
       \item Emisor ajusta ruta y tasa de emisión (\texttt{extraDelay}) al recibir feedback
     \end{itemize}
     \vspace{0.3cm}
@@ -297,12 +300,15 @@
     al recibir paquete p:\\[0.12cm]
     \quad si dest(p) == local: entregar a app\\[0.12cm]
     \quad sino:\\[0.12cm]
-    \quad\quad j $\leftarrow$ chooseBestRoute(routeCache[dest])\\[0.12cm]
-    \quad\quad notificar emisor si bufferOcc cambia\\[0.12cm]
-    \quad\quad reenviar p por interfaz j
+    \quad\quad g $\leftarrow$ nextHopTable[dest(p)]\\[0.12cm]
+    \quad\quad level $\leftarrow$ congestionOf(lnk[g])\\[0.12cm]
+    \quad\quad si level $\neq$ lastReportedLevel[g]:\\[0.12cm]
+    \quad\quad\quad enviar feedback al emisor\\[0.12cm]
+    \quad\quad\quad re-floodear LS con nuevos pesos\\[0.12cm]
+    \quad\quad reenviar p por gate g
     }
     \vspace{0.3cm}
-    \textbf{Tarea estrella (opc.):} topología \texttt{networkStar}, $N$ interfaces.
+    \textbf{Tarea estrella (opc.):} topología \texttt{NetworkStar}, 57 nodos, 4 interfaces.
   \end{block}
 
   \vspace{0.45cm}
