@@ -30,6 +30,7 @@
 \usepackage{booktabs}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
+\usepackage{tabularx}
 \pgfplotsset{compat=1.18}
 \usetikzlibrary{arrows.meta}
 
@@ -475,184 +476,404 @@ Si bien se puede observar en la Tabla ~\ref{tab:caso2-sweep} que desde \texttt{i
 
 \section{Diseño del algoritmo de enrutamiento propuesto}
 
-Se propone un algoritmo de enrutamiento adaptativo con control de congestión reactivo. Cada nodo emisor descubre en la inicialización todos los caminos simples hacia el destino, mediante inundación, y los almacena localmente. Durante la simulación, los nodos intermedios monitorean la ocupación de sus buffers de salida y notifican a los emisores cuando detectan cambios en el nivel de congestión. Los emisores ajustan tanto la ruta elegida como la frecuencia de emisión (sin tocar la generación) en respuesta a estos avisos.
+Se propone un algoritmo de enrutamiento adaptativo con control de congestión
+reactivo, organizado en tres fases secuenciales: descubrimiento de vecinos,
+diseminación de estado de enlace y ruteo hop-by-hop con penalización dinámica
+por congestión. A diferencia de esquemas clásicos de link-state, los pesos de
+congestión no son información exclusivamente local: cada nodo re-inunda su
+entrada de la LSDB cuando su nivel de congestión cambia, de modo que todos los
+nodos de la red disponen de pesos actualizados y pueden reroutear
+independientemente.
 
+% ---------------------------------------------------------------
 \subsection{Información disponible y estructuras de datos}
 
-Cada nodo emisor mantiene una tabla de rutas \texttt{routeCache[dest]}, que es un vector de estructuras \texttt{RouteInfo}. Cada entrada contiene la secuencia de gates de salida que conforman el camino, el nivel de congestión (\texttt{NONE}, \texttt{MEDIUM} o \texttt{LIMIT}) y un contador de enlaces en estado crítico. Esta tabla se construye una única vez en \texttt{initialize()} y se actualiza dinámicamente al recibir mensajes de feedback.
+Cada nodo mantiene las siguientes estructuras locales:
 
-Los nodos intermedios mantienen dos estructuras auxiliares:
+\begin{itemize}
+  \item \texttt{activeGates}, \texttt{gateToNeighbor}, \texttt{neighborToGate}:
+        resultado de la fase de descubrimiento. Mapean bidireccionalmente
+        gate local $\leftrightarrow$ índice del nodo vecino confirmado.
 
-- \texttt{knownEmitters}, un mapa \texttt{(int, set<int>)} que representa, para cada gate, el conjunto de identificadores de nodos fuente cuyos paquetes han transitado por este;
+  \item \texttt{lsdb}: base de datos de estado de enlace
+        (\emph{Link-State Database}).
+        \texttt{lsdb[u]} es el conjunto de vecinos del nodo $u$, poblado
+        mediante inundación y compartido eventualmente por toda la red.
 
-- \texttt{lastReportedLevel}, un mapa que asocia cada gate de salida con el último nivel de congestión reportado hacia los emisores registrados.
+  \item \texttt{edgeWeight}: mapa $u \to (v \to w)$ que almacena el peso
+        de cada arista según el último mensaje de link-state recibido de $u$.
+        Para las aristas propias se sobreescribe en cada ejecución de Dijkstra
+        con el nivel local más fresco.
 
-El módulo \texttt{Lnk} expone dos parámetros observables por \texttt{Net}: \texttt{bufferLength} (ocupación actual) y \texttt{bufferSize} (capacidad máxima), actualizados en cada operación de encolar o desencolar.
+  \item \texttt{nextHopTable}: tabla de ruteo resultante de Dijkstra.
+        \texttt{nextHopTable[dest]} es el gate local por el que debe salir
+        un paquete con destino \texttt{dest}.
 
-Los mensajes de control utilizados son de cuatro tipos. El mensaje de \emph{inundación} (\texttt{kind=3}) es enviado por el emisor al inicializarse, propagándose por toda la red para descubrir caminos al destino. El mensaje de \emph{confirm} (\texttt{kind=4}) es generado por el nodo destino al recibir una inundación y viaja de vuelta hacia el emisor, permitiendo que cada nodo intermedio aprenda su gate de retorno. El mensaje de \emph{feedback} (\texttt{kind=1}) viaja desde un nodo intermedio congestionado de vuelta al emisor. El mensaje de \emph{slowdown} (\texttt{kind=2}) es interno al nodo emisor y se envía desde \texttt{Net} hacia el módulo \texttt{Lnk} de salida correspondiente. El formato del mensaje de feedback se describe en la Tabla~\ref{tab:feedback}.
+  \item \texttt{lastReportedLevel}: mapa gate $\to$ nivel de congestión
+        (\texttt{NONE}$=0$, \texttt{MEDIUM}$=1$, \texttt{LIMIT}$=2$),
+        usado como peso en Dijkstra y como condición de disparo del
+        mecanismo de re-flood y feedback.
 
-El módulo \texttt{Lnk} implementa dos colas de salida independientes.
-El buffer de datos (\texttt{buffer}) tiene capacidad \texttt{bufferSize}
-y descarta paquetes de datos cuando está lleno. El buffer de control
-(\texttt{controlBuffer}) almacena los mensajes de feedback (kind=1) y
-no tiene límite de capacidad (tomamos esta decisión ya que el volumen de mensajes de control
-es acotado y su pérdida degradaría el mecanismo de adaptación). Al momento
-de transmitir, \texttt{startNextService} sirve siempre el buffer de control
-con prioridad sobre el de datos, garantizando latencia mínima en la
-propagación de notificaciones de congestión.
+  \item \texttt{lsdbSeqNum}: mapa origen $\to$ número de secuencia del
+        último LS procesado. Reemplaza al conjunto de duplicados estático,
+        permitiendo que re-floods posteriores del mismo nodo sean aceptados
+        si traen un número de secuencia mayor.
+
+  \item \texttt{knownEmittersOnGate}: mapa gate $\to$ conjunto de nodos fuente
+        cuyos paquetes han transitado por ese gate; permite al nodo intermedio
+        identificar a quiénes notificar ante congestión.
+
+  \item \texttt{pendingPackets}: cola de paquetes propios generados antes de
+        que las rutas estuviesen disponibles, despachados al completar el
+        primer cómputo de Dijkstra.
+\end{itemize}
+
+El módulo \texttt{Lnk} expone los parámetros \texttt{bufferLength}
+(ocupación instantánea) y \texttt{bufferSize} (capacidad máxima), actualizados
+en cada operación de encolar o desencolar. Implementa dos colas con prioridad
+estricta: \texttt{controlBuffer} para mensajes de control (kinds 1--7) y
+\texttt{buffer} para datos (kind 0). El buffer de datos descarta paquetes
+cuando está lleno; el buffer de control carece de límite, dado que el volumen
+de mensajes de control es acotado y su pérdida degradaría el mecanismo de
+adaptación. Al seleccionar la siguiente transmisión, \texttt{startNextService}
+sirve siempre el buffer de control con prioridad absoluta sobre el de datos.
+
+Los tipos de mensaje utilizados se listan en la Tabla~\ref{tab:kinds}.
 
 \begin{table}[h]
 \centering
-\caption{Formato del mensaje de feedback.}
-\label{tab:feedback}
-\begin{tabular}{llp{3.8cm}}
+\caption{Tipos de mensaje del protocolo.}
+\label{tab:kinds}
+\begin{tabular}{clp{5cm}}
 \toprule
-\textbf{Campo} & \textbf{Tipo} & \textbf{Descripción} \\
+\textbf{Kind} & \textbf{Nombre} & \textbf{Descripción} \\
 \midrule
-\texttt{origin}        & int & Identificador del nodo emisor destino del feedback \\
-\texttt{reportingNode} & int & Identificador del nodo que detectó la congestión \\
-\texttt{routeIdx}      & int & Índice de la ruta afectada en \texttt{routeCache} \\
-\texttt{level}         & int & Nivel de congestión: 0=NONE, 1=MEDIUM, 2=LIMIT \\
-\texttt{limitCount}    & int & Cantidad de enlaces en estado LIMIT en esa ruta \\
+0 & data      & Paquete de datos generado por la capa App \\
+1 & feedback  & Notificación de congestión: nodo intermedio $\to$ emisor \\
+2 & slowdown  & Comando interno Net$\to$Lnk; ajusta el retardo adicional en el emisor \\
+5 & hello     & Descubrimiento de vecinos: sondeo saliente \\
+6 & echo      & Descubrimiento de vecinos: respuesta al hello \\
+7 & linkState & Flooding de estado de enlace (con pesos de congestión) \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\subsection{Reglas de decisión}
+El formato del mensaje de feedback se detalla en la Tabla~\ref{tab:feedback}.
 
-\paragraph{Descripción en prosa:}
+\begin{table}[h]
+\centering
+\footnotesize
+\caption{Campos del mensaje de feedback (kind=1).}
+\label{tab:feedback}
+\begin{tabularx}{\linewidth}{llX}
+\toprule
+\textbf{Campo} & \textbf{Tipo} & \textbf{Descripción} \\
+\midrule
+\texttt{origin}        & int & Identificador del nodo emisor destino del feedback \\
+\texttt{reportingNode} & int & Nodo que detectó la congestión \\
+\texttt{reportGate}    & int & Gate del nodo reporting donde se detectó congestión \\
+\texttt{level}         & int & Nivel: 0=NONE, 1=MEDIUM, 2=LIMIT \\
+\texttt{limitCount}    & int & Número de enlaces en estado LIMIT en ese gate \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-Al inicializarse, cada nodo emisor comienza una inundación de descubrimiento: envía una copia del mensaje por cada gate de salida, acumulando en cada copia la secuencia de gates recorridos y los nodos visitados. Cuando la inundación llega al destino, este genera un mensaje de confirm que viaja de vuelta hacia el emisor por el camino inverso. Cada nodo intermedio que recibe el confirm aprende el gate de retorno hacia el emisor, y el emisor al recibirlo registra la ruta completa en \texttt{routeCache}. Los paquetes de datos generados antes de que llegue el primer confirm se encolan y se despachan en cuanto la primera ruta queda disponible.
+% ---------------------------------------------------------------
+\subsection{Fases del algoritmo}
 
-Cuando un paquete de datos llega a un nodo sin ruta asignada, el nodo elige la mejor ruta disponible según una función de costo que prioriza primero el menor nivel de congestión y luego la menor cantidad de saltos. La ruta elegida se estampa en el paquete como una secuencia de gates, que los nodos intermedios consumen hop a hop sin necesidad de recalcular nada.
+\paragraph{Fase 1 — Descubrimiento de vecinos (hello/echo).}
 
-Al reenviar un paquete, el nodo intermedio consulta la ocupación del buffer de salida correspondiente. Si la ocupación supera el 80\%, calcula el nivel de congestión (\texttt{MEDIUM} si está entre 80\% y 95\%, \texttt{LIMIT} si supera el 95\%) y, si este nivel difiere del último reportado para ese gate, envía mensajes de feedback a todos los emisores registrados. El feedback viaja por el camino más corto aprendido durante la fase de confirm.
+Al inicializarse, cada nodo envía un mensaje \emph{hello} (kind=5) por
+cada gate con cable físico habilitado en el archivo de configuración
+(\texttt{lnk[i].connected = true}). El hello transporta \texttt{fromGate}
+(índice del gate local del emisor) y \texttt{fromNode} (índice del nodo).
+El módulo \texttt{Lnk} receptor estampa automáticamente el campo
+\texttt{inGate} con su propio índice de gate, evitando llamadas a
+\texttt{getArrivalGate()} en \texttt{Net}.
 
-Al recibir el feedback, el emisor actualiza el nivel de congestión de la ruta afectada en su tabla y elige la mejor ruta disponible. Luego notifica al módulo \texttt{Lnk} de salida mediante un mensaje de slowdown, que ajusta el retardo adicional entre transmisiones (\texttt{extraDelay}) según el nivel de congestión de la mejor ruta actual.
+Al recibir un hello, el nodo registra la correspondencia
+gate$\leftrightarrow$vecino y responde con un \emph{echo} (kind=6) que
+devuelve \texttt{fromGate} intacto, de modo que el emisor original pueda
+identificar qué gate propio apunta hacia ese vecino sin ambigüedad.
+Cada echo recibido decrementa un contador \texttt{helloPending}; cuando
+llega a cero el descubrimiento se considera completo. Un \emph{timeout}
+de 1\,s cierra la fase en caso de que algún gate no tenga vecino activo
+(e.g.\ en topologías no completas), incorporando únicamente los vecinos
+confirmados hasta ese momento.
 
-\paragraph{Pseudocódigo.}
+\paragraph{Fase 2 — Diseminación de estado de enlace y cómputo de rutas.}
 
-\begin{algorithm}
-\caption{Algoritmo de enrutamiento adaptativo (parte 1)}
-\begin{algorithmic}[1]
-\Statex \textbf{Inicialización} (solo nodos emisores)
-\ForAll{gate $g$ de salida}
-    \State enviar inundación por $g$ con $\textit{gatesPath} = \text{``}g\text{,"}$,
-    \Statex $\hspace{4.7em}\textit{visitedNodes} = \text{``}\textit{myIndex}\text{,"}$
-\EndFor
+Al finalizar el descubrimiento, cada nodo genera un mensaje \emph{linkState}
+(kind=7) con su lista de vecinos y los pesos actuales de cada arista saliente,
+codificados como \texttt{"vecino:peso,..."}, y lo inunda por todos sus gates
+activos. El flooding utiliza control de duplicados basado en número de
+secuencia (\texttt{lsdbSeqNum}): un LS es aceptado y re-inundado solo si su
+número de secuencia es estrictamente mayor al último procesado del mismo
+origen, lo que permite que re-floods posteriores por cambios de congestión
+sean propagados correctamente. Cada entrada recibida actualiza tanto
+\texttt{lsdb} como \texttt{edgeWeight}.
 
-\Statex
-\Statex \textbf{Al recibir inundación} $f$
-\If{$\textit{myIndex} \in f.\textit{visitedNodes}$} descartar
-\EndIf
-\If{$\textit{myIndex} = f.\textit{destination}$}
-    \State enviar confirm con $\textit{gatesPath} = f.\textit{gatesPath}$
-    \Statex $\hspace{4.7em}$ por gate $= \text{last}(f.\textit{gatesPath})$
-\Else
-    \State $\textit{inGate} \leftarrow \text{arrival gate}$
-    \ForAll{gate $g \neq \textit{inGate}$}
-        \State reenviar $f$ por $g$ con
-        \Statex $\hspace{4.7em}\textit{gatesPath} \leftarrow f.\textit{gatesPath} + \text{``}g\text{,"}$
-        \Statex $\hspace{4.7em}\textit{visitedNodes} \leftarrow f.\textit{visitedNodes} + \text{``}\textit{myIndex}\text{,"}$
-    \EndFor
-\EndIf
+Para evitar colisiones de transmisión, los mensajes de LS salientes se
+encolan en \texttt{pendingLS[gate]} y se despachan de a uno por gate mediante
+un timer de baja resolución (\texttt{lsFlushTimer}), con intervalos de 1\,ns
+entre envíos sucesivos.
 
-\Statex
-\Statex \textbf{Al recibir confirm} $c$
-\If{$\textit{myIndex} = c.\textit{source}$}
-    \State $\texttt{routeCache}[\textit{dest}].\text{add}(\text{gates}(c.\textit{gatesPath}))$
-    \State despachar paquetes encolados
-\Else
-    \State $\textit{gate} \leftarrow \text{token en } c.\textit{hopCursor}$
-    \State aprender $\texttt{routeToEmitter}[c.\textit{source}] \leftarrow \textit{gate}$
-    \State reenviar $c$ por $\textit{gate}$ con $\textit{hopCursor}$ retrocedido un token
-\EndIf
-\end{algorithmic}
-\end{algorithm}
-\begin{algorithm}
-\caption{Algoritmo de enrutamiento adaptativo (parte 2)}
-\begin{algorithmic}
-\Statex \textbf{Nodo intermedio: al recibir paquete} $p$
-\If{$\text{dest}(p) = \text{id\_local}$}
-    \State entregar a capa app
-\Else
-    \If{$p$ no tiene ruta asignada}
-        \State $\textit{idx} \leftarrow \text{chooseBestRouteIndex}($
-        \Statex $\hspace{4.7em}\texttt{routeCache}[\text{dest}(p)])$
-        \State $\text{stampPath}(p,\; \texttt{routeCache}[\text{dest}(p)][\textit{idx}],\; \textit{idx})$
-    \EndIf
-    \State $\textit{gate} \leftarrow p.\textit{path}[p.\textit{pathIndex}$++$]$
-    \State $\textit{occ} \leftarrow \texttt{lnk}[\textit{gate}].\textit{bufferLength} \;/\;$
-    \Statex $\hspace{4.7em}\texttt{lnk}[\textit{gate}].\textit{bufferSize}$
-    \State $\textit{level} \leftarrow \texttt{NONE}$
-    \If{$\textit{occ} \geq 0.95$} $\textit{level} \leftarrow \texttt{LIMIT}$
-    \ElsIf{$\textit{occ} \geq 0.80$} $\textit{level} \leftarrow \texttt{MEDIUM}$
-    \EndIf
-    \If{$\text{source}(p) \notin \texttt{knownEmitters}$}
-        \State $\texttt{knownEmitters}.\text{add}(\text{source}(p))$
-        \If{$\textit{level} > \texttt{NONE}$}
-            \State $\text{notificar}(\text{source}(p),\; \textit{level},\; p.\textit{routeIdx})$
-        \EndIf
-    \EndIf
-    \If{$\textit{level} \neq \texttt{lastReportedLevel}[\textit{gate}]$}
-        \State $\texttt{lastReportedLevel}[\textit{gate}] \leftarrow \textit{level}$
-        \ForAll{$e \in \texttt{knownEmitters}$}
-            \State $\text{notificar}(e,\; \textit{level},\; p.\textit{routeIdx})$
-        \EndFor
-    \EndIf
-    \State reenviar $p$ por $\textit{gate}$
-\EndIf
+El algoritmo de Dijkstra se ejecuta con un \emph{debounce} de 50\,ms tras el
+último LS recibido, garantizando que el flooding haya convergido antes del
+cómputo. Los pesos de arista se asignan según la Tabla~\ref{tab:pesos}: para
+todas las aristas se usa el valor almacenado en \texttt{edgeWeight}, que
+refleja el nivel de congestión publicado por cada nodo en su último LS; para
+las aristas salientes propias se sobreescribe con el nivel local más reciente
+de \texttt{lastReportedLevel}, que puede ser más fresco que el último LS
+enviado.
 
-\Statex
-\Statex \textbf{Emisor: al recibir feedback} $fb$ \textbf{con}
-\Statex $\textit{origin} = \text{id\_local}$
-\State $\texttt{routeCache}[\textit{dest}][fb.\textit{routeIdx}].\textit{congestion} \leftarrow fb.\textit{level}$
-\State $\textit{bestIdx} \leftarrow \text{chooseBestRouteIndex}(\texttt{routeCache}[\textit{dest}])$
-\State enviar slowdown a
-\Statex $\hspace{4em} \texttt{lnk}[\texttt{routeCache}[\textit{dest}][\textit{bestIdx}].\textit{gates}[0]]$
-\Statex con $ \textit{level} = \texttt{routeCache}[\textit{dest}][\textit{bestIdx}].\textit{congestion}$
+\begin{table}[h]
+\centering
+\caption{Pesos de arista en Dijkstra según nivel de congestión.}
+\label{tab:pesos}
+\begin{tabular}{ll}
+\toprule
+\textbf{Nivel de congestión} & \textbf{Peso} \\
+\midrule
+NONE   & 1,0  \\
+MEDIUM & 3,0  \\
+LIMIT  & 10,0 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-\Statex
-\Statex \textbf{chooseBestRouteIndex}$(\textit{routes})$
-\State $\textit{best} \leftarrow 0$
-\ForAll{ruta $r_i$ en \textit{routes}}
-    \If{$r_i.\textit{congestion} < r_{\textit{best}}.\textit{congestion}$} $\textit{best} \leftarrow i$
-    \ElsIf{$r_i.\textit{congestion} = \texttt{LIMIT}$
-    \Statex\hspace{1.5em}\textbf{and} $r_i.\textit{limitCount} < r_{\textit{best}}.\textit{limitCount}$}
-    \Statex \hspace{3em}$\textit{best} \leftarrow i$
-    \ElsIf{$|r_i.\textit{gates}| < |r_{\textit{best}}.\textit{gates}|$} $\textit{best} \leftarrow i$
-    \EndIf
-\EndFor
-\State \Return $\textit{best}$
-\end{algorithmic}
-\end{algorithm}
+Al terminar Dijkstra se reconstruye \texttt{nextHopTable} remontando los
+predecesores hasta el vecino directo de \texttt{myIndex}. Si la tabla
+resultante es no vacía y es la primera ejecución exitosa, \texttt{routingReady}
+pasa a \texttt{true} y se despachan todos los paquetes de \texttt{pendingPackets}.
 
-\begin{algorithm}
+\paragraph{Fase 3 — Ruteo hop-by-hop con detección de congestión y re-flood.}
+
+El ruteo es puramente hop-by-hop: cada nodo consulta \texttt{nextHopTable}
+independientemente, sin información de ruta estampada en el paquete. Al
+reenviar un paquete de datos, el nodo intermedio consulta la ocupación del
+buffer del gate de salida seleccionado y calcula el nivel de congestión
+según los umbrales de la Tabla~\ref{tab:umbrales}.
+
+\begin{table}[h]
+\centering
+\caption{Umbrales de ocupación del buffer de salida.}
+\label{tab:umbrales}
+\begin{tabular}{ll}
+\toprule
+\textbf{Ocupación} $(\mathit{bufferLength}/\mathit{bufferSize})$ & \textbf{Nivel} \\
+\midrule
+$< 0{,}80$  & NONE   \\
+$\geq 0{,}80$ y $< 0{,}95$ & MEDIUM \\
+$\geq 0{,}95$ & LIMIT  \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Si el nivel actual difiere del último reportado para ese gate, el nodo realiza
+dos acciones concurrentes. Por un lado, envía mensajes de \emph{feedback}
+(kind=1) a todos los emisores registrados en \texttt{knownEmittersOnGate[gate]},
+que viajan hop-by-hop hacia cada emisor usando la \texttt{nextHopTable} local.
+Por otro lado, programa un re-flood de su propia entrada de la LSDB con los
+pesos actualizados, sujeto a un cooldown mínimo de 200\,ms
+(\texttt{lsRefloodTimer}) para evitar tormentas de mensajes de link-state ante
+congestión oscilante. Este re-flood incrementa \texttt{mySeqNum} y propaga los
+nuevos pesos a toda la red, permitiendo que \emph{todos} los nodos intermedios
+reroutéen independientemente al recibir el LS actualizado.
+
+Al recibir un feedback cuyo campo \texttt{origin} coincide con su propio índice,
+el emisor actualiza \texttt{lastReportedLevel} para el gate de salida
+correspondiente y programa una nueva ejecución de Dijkstra con un debounce
+de 1\,ms (\texttt{recomputeAndNotify}). El Dijkstra recalcula
+\texttt{nextHopTable} con los nuevos pesos, y a continuación el nodo notifica
+al módulo \texttt{Lnk} de salida mediante un mensaje \emph{slowdown} (kind=2)
+con el nivel de congestión del gate elegido, para que \texttt{Lnk} ajuste el
+retardo adicional entre transmisiones (\texttt{extraDelay}).
+
+El retardo adicional se calcula según la Ecuación~\eqref{eq:extradelay}:
+
+\begin{equation}
+\label{eq:extradelay}
 \small
-\caption{Algoritmo de enrutamiento adaptativo (parte 3)}
+\mathit{extraDelay} = \max(
+  \mathit{emitterIAT} \times \mathit{routeMult},\;
+  \mathit{baseDuration})
+\end{equation}
+
+\noindent donde $\mathit{routeMult} = 2{,}0$ si el nivel es \texttt{MEDIUM}
+y $\mathit{routeMult} = 5{,}0$ si es \texttt{LIMIT}. Este retardo se suprime
+cuando el buffer local del \texttt{Lnk} emisor supera el 80\% de ocupación,
+para evitar realimentación positiva. Si el nivel es \texttt{NONE} o
+\texttt{emitterIAT} es cero, \texttt{extraDelay} es nulo.
+
+% ---------------------------------------------------------------
+\subsection{Pseudocódigo}
+
+\begin{algorithm}
+\caption{Descubrimiento de vecinos y construcción de la LSDB}
 \begin{algorithmic}[1]
-\Statex \textbf{Emisor: al recibir feedback} $fb$
+\Statex \textbf{initialize()}
+\ForAll{gate $g$ con \texttt{connected = true}}
+    \State enviar hello$(g,\; \mathit{myIndex})$ por gate $g$
+    \State $\mathit{helloPending} \mathrel{+}= 1$
+\EndFor
+\State programar $\mathit{helloTimeout} \leftarrow \mathit{simTime} + 1{,}0\,\text{s}$
+
 \Statex
-\Statex \textbf{extraDelay}$(\textit{baseDuration})$
-\If{$\textit{routeCongestionLevel} = 0$ \textbf{or} $\textit{emitterIAT} = 0$} \Return $0$
+\Statex \textbf{Al recibir hello} con $(\mathit{fromGate}, \mathit{fromNode}, \mathit{inGate})$
+\State $\mathit{gateToNeighbor}[\mathit{inGate}] \leftarrow \mathit{fromNode}$
+\State enviar echo$(\mathit{fromGate},\; \mathit{myIndex})$ por gate $\mathit{inGate}$
+
+\Statex
+\Statex \textbf{Al recibir echo} con $(\mathit{fromGate}, \mathit{fromNode})$
+\State $\mathit{activeGates}.\text{add}(\mathit{fromGate})$
+\State $\mathit{neighborToGate}[\mathit{fromNode}] \leftarrow \mathit{fromGate}$
+\State $\mathit{helloPending} \mathrel{-}= 1$
+\If{$\mathit{helloPending} = 0$}
+    \State cancelar $\mathit{helloTimeout}$;\; $\mathit{discoveryDone} \leftarrow \mathit{true}$
+    \State \Call{floodLinkState}{}
 \EndIf
-\State $\textit{routeMult} \leftarrow 2.0$ si $\textit{level} = \texttt{MEDIUM}$,\; $5.0$ si $\textit{level} = \texttt{LIMIT}$
-\State $\textit{localOcc} \leftarrow \textit{buffer.length} \;/\; \textit{bufferMaxSize}$
-\State $\textit{localDiv} \leftarrow 5.0$ si $\textit{localOcc} \geq 0.95$,\; $2.0$ si $\textit{localOcc} \geq 0.80$,\; $1.0$ si no
-\State $d \leftarrow \textit{emitterIAT} \times (\textit{routeMult} \;/\; \textit{localDiv})$
-\State \Return $\max(d,\; \textit{baseDuration})$
+
+\Statex
+\Statex \textbf{floodLinkState()} \Comment{inicial o re-flood por congestión}
+\State $\mathit{mySeqNum} \mathrel{+}= 1$
+\State $\mathit{weightStr} \leftarrow \texttt{buildWeightString()}$
+        \Comment{\texttt{"nb:peso,..."} con niveles actuales}
+\State actualizar $\mathit{lsdb}[\mathit{myIndex}]$ y $\mathit{edgeWeight}[\mathit{myIndex}]$
+\State $\mathit{lsdbSeqNum}[\mathit{myIndex}] \leftarrow \mathit{mySeqNum}$
+\ForAll{$g \in \mathit{activeGates}$}
+    \State encolar linkState$(\mathit{myIndex},\; \mathit{mySeqNum},\; \mathit{weightStr})$
+           en $\mathit{pendingLS}[g]$
+\EndFor
+\State programar $\mathit{lsFlushTimer}$ en $\mathit{simTime}$
+
+\Statex
+\Statex \textbf{Al recibir linkState} con $(\mathit{origin}, \mathit{seq}, \mathit{neighbors}, \mathit{inGate})$
+\If{$\mathit{seq} \leq \mathit{lsdbSeqNum}[\mathit{origin}]$} descartar \EndIf
+\State $\mathit{lsdbSeqNum}[\mathit{origin}] \leftarrow \mathit{seq}$
+\State actualizar $\mathit{lsdb}[\mathit{origin}]$ y
+       $\mathit{edgeWeight}[\mathit{origin}]$ desde $\mathit{neighbors}$
+\ForAll{$g \in \mathit{activeGates},\; g \neq \mathit{inGate}$}
+    \State encolar copia en $\mathit{pendingLS}[g]$
+\EndFor
+\State (re)programar $\mathit{dijkstraTimer} \leftarrow \mathit{simTime} + 0{,}050\,\text{s}$
 \end{algorithmic}
 \end{algorithm}
 
-\paragraph{Ejemplo numérico.}
-Considérese la red de anillo $C_8$ ya presentada (ver sección~\ref{sec:modelo}), donde el nodo 0 emite hacia el nodo 5 con $\texttt{interArrivalTime} = 0.5\,\text{s}$. la inundación de descubrimiento lanzado por el nodo 0 encuentra dos rutas: $R_0 = \{0 \to 7 \to 6 \to 5\}$ y $R_1 = \{0 \to 1 \to 2 \to 3 \to 4 \to 5\}$, ambas confirmadas mediante mensajes de confirm que viajan de vuelta hacia el nodo 0. Inicialmente ambas tienen congestión \texttt{NONE} y se elige $R_0$ por tener menor cantidad de saltos.
+\begin{algorithm}
+\begin{algorithmic}[1]
+\Statex \textbf{runDijkstra()}  \Comment{disparado por \textit{dijkstraTimer}}
+\State inicializar $\mathit{dist}[v] \leftarrow \infty$ para todo $v \in \mathit{lsdb}$;\;
+       $\mathit{dist}[\mathit{myIndex}] \leftarrow 0$
+\State $\mathit{pq} \leftarrow \{(0,\; \mathit{myIndex})\}$
+\While{$\mathit{pq} \neq \emptyset$}
+    \State $(d, u) \leftarrow \mathit{pq}.\text{pop}()$
+    \If{$d > \mathit{dist}[u]$} \textbf{continue} \EndIf
+    \ForAll{$v \in \mathit{lsdb}[u]$}
+        \State $w \leftarrow \mathit{edgeWeight}[u][v]$ \Comment{peso publicado por $u$ en su último LS}
+        \If{$u = \mathit{myIndex}$ \textbf{and} $v \in \mathit{neighborToGate}$}
+            \State $g \leftarrow \mathit{neighborToGate}[v]$
+            \State $w \leftarrow $ peso local según $\mathit{lastReportedLevel}[g]$
+                   (Tabla~\ref{tab:pesos}) \Comment{sobreescribe con info más fresca}
+        \EndIf
+        \If{$\mathit{dist}[u] + w < \mathit{dist}[v]$}
+            \State $\mathit{dist}[v] \leftarrow \mathit{dist}[u] + w$;\;
+                   $\mathit{prev}[v] \leftarrow u$;\;
+                   $\mathit{pq}.\text{push}((\mathit{dist}[v], v))$
+        \EndIf
+    \EndFor
+\EndWhile
+\State reconstruir $\mathit{nextHopTable}$ remontando $\mathit{prev}$ hasta vecino directo
+\If{$\lnot\mathit{routingReady}$ \textbf{and} $\mathit{nextHopTable} \neq \emptyset$}
+    \State $\mathit{routingReady} \leftarrow \mathit{true}$;\;
+           \Call{flushPending}{}
+\EndIf
 
-Tras varios paquetes, el buffer del gate de salida del nodo 6 supera el 80\% de ocupación. El nodo 6 detecta el cambio (\texttt{NONE} $\to$ \texttt{MEDIUM}) y envía feedback al nodo 0 con $\texttt{routeIdx}=0$, $\texttt{level}=1$. El nodo 0 actualiza $\texttt{routeCache}[5][0].\textit{congestion} = \texttt{MEDIUM}$ y ejecuta \texttt{chooseBestRouteIndex}: $R_1$ tiene $\textit{congestion}=\texttt{NONE}$ y $R_0$ tiene $\textit{congestion}=\texttt{MEDIUM}$, por lo que selecciona $R_1$. Envía una notificación slowdown al \texttt{Lnk} de salida de $R_1$ con $\textit{level}=0$, resultando en $\texttt{extraDelay}=0$ (es decir, no ralentiza el envío ya que el mejor camino elegido no tiene congestión, pero siempre que se recalcula un camino se envía el paquete slowdown a la capa lnk). Los paquetes subsiguientes se estampan con la ruta $R_1$, desviando el tráfico del enlace congestionado.
+\Statex
+\Statex \textbf{Al recibir paquete de datos} $p$
+\If{$\mathit{dest}(p) = \mathit{myIndex}$}
+    \State entregar a capa App
+\ElsIf{$\mathit{source}(p) = \mathit{myIndex}$ \textbf{and} $\lnot\mathit{routingReady}$}
+    \State $\mathit{pendingPackets}.\text{push}(p)$
+\Else
+    \State $g \leftarrow \mathit{nextHopTable}[\mathit{dest}(p)]$
+    \State $\mathit{knownEmittersOnGate}[g].\text{add}(\mathit{source}(p))$
+    \State $\mathit{occ} \leftarrow \mathit{lnk}[g].\mathit{bufferLength} \;/\; \mathit{lnk}[g].\mathit{bufferSize}$
+    \State $\mathit{level} \leftarrow \text{nivel según Tabla}~\ref{tab:umbrales}$
+    \If{$\mathit{level} \neq \mathit{lastReportedLevel}[g]$}
+        \State $\mathit{lastReportedLevel}[g] \leftarrow \mathit{level}$
+        \ForAll{$e \in \mathit{knownEmittersOnGate}[g]$}
+            \State enviar feedback$(e,\; \mathit{myIndex},\; g,\; \mathit{level})$
+                   hacia $\mathit{nextHopTable}[e]$
+        \EndFor
+        \State \Call{scheduleReflood}{} \Comment{cooldown 200\,ms}
+        \State \Call{recomputeAndNotify}{} \Comment{debounce 1\,ms}
+    \EndIf
+    \State reenviar $p$ por gate $g$
+\EndIf
 
-Si posteriormente el nodo 3 detecta congestión \texttt{MEDIUM} en $R_1$, enviará feedback con $\texttt{routeIdx}=1$, $\texttt{level}=1$. El nodo 0 comparará $R_0$ (\texttt{LIMIT}) con $R_1$ (\texttt{MEDIUM}) y elegirá $R_1$, enviando un slowdown con $\textit{level}=1$ que aplica $\texttt{extraDelay} = 0.5 \times 2.0 = 1.0\,\text{s}$ entre transmisiones, reduciendo la tasa de inyección a la mitad.
+\Statex
+\end{algorithmic}
+\end{algorithm}
+\begin{algorithm}
+\begin{algorithmic}
+\Statex \textbf{Al recibir feedback} $fb$
+\If{$fb.\mathit{origin} = \mathit{myIndex}$}
+    \State $g \leftarrow \mathit{nextHopTable}[\mathit{dest\_app}]$
+    \State $\mathit{lastReportedLevel}[g] \leftarrow fb.\mathit{level}$
+    \State \Call{recomputeAndNotify}{} \Comment{debounce 1\,ms}
+    \State enviar slowdown$(fb.\mathit{level},\; \mathit{myIAT})$ a $\mathit{lnk}[g]$
+\Else
+    \State reenviar $fb$ por $\mathit{nextHopTable}[fb.\mathit{origin}]$
+\EndIf
+\end{algorithmic}
+\end{algorithm}
 
-\paragraph{Limitaciones.}
-El algoritmo es reactivo: existe un período transitorio inicial en el que los buffers pueden llenarse antes de que el primer feedback llegue al emisor. Esto es especialmente notorio para valores bajos de \texttt{interArrivalTime} (e.g.\ $0.5\,\text{s}$), donde la tasa de generación supera la capacidad de reacción del mecanismo. Adicionalmente, existe un período inicial durante el cual los paquetes generados antes de recibir el primer confirm deben encolarse en el emisor, retrasando levemente el inicio de la transmisión.
+% ---------------------------------------------------------------
+\subsubsection{Ejemplo numérico}
+
+Considérese la red de anillo $C_8$ con dos emisores: el nodo 0 y el nodo 2,
+ambos enviando hacia el nodo 5 con \texttt{interArrivalTime} $= 0{,}5\,\text{s}$.
+Tras el descubrimiento de vecinos, cada nodo inunda su lista de adyacencias
+con pesos iniciales 1,0 y todos construyen la LSDB completa del anillo. Al
+ejecutar Dijkstra el nodo 0 elige la ruta $0 \to 7 \to 6 \to 5$ (3 saltos)
+y el nodo 2 elige $2 \to 3 \to 4 \to 5$ (3 saltos).
+
+Tras varios paquetes, el buffer del gate de salida del nodo 6 supera el 80\%
+de ocupación. El nodo 6 detecta el cambio (\texttt{NONE} $\to$ \texttt{MEDIUM})
+y realiza dos acciones: envía feedback al nodo 0, y programa un re-flood de su
+entrada de la LSDB con el peso del enlace $6 \to 5$ actualizado a 3,0. Al
+recibir ese LS, \emph{todos} los nodos de la red actualizan
+$\mathit{edgeWeight}[6][5] \leftarrow 3{,}0$ y ejecutan Dijkstra con los
+nuevos pesos globales. El nodo 0, además, actualiza
+$\mathit{lastReportedLevel}[g_{7}] \leftarrow \texttt{MEDIUM}$ al recibir el
+feedback y reprograma Dijkstra. En el nuevo cómputo el gate hacia el nodo 7
+recibe peso local 3,0; la ruta $0 \to 1 \to 2 \to 3 \to 4 \to 5$
+(5 saltos, costo 5,0) resulta equivalente a $0 \to 7 \to 6 \to 5$
+(costo $1{,}0 + 3{,}0 + 3{,}0 = 7{,}0$), por lo que se elige la ruta larga.
+Si el gate hacia el nodo 7 escala a \texttt{LIMIT} (peso 10,0), la diferencia
+se amplía y el desvío se consolida. Simultáneamente, el módulo \texttt{Lnk}
+del gate de salida elegido recibe un mensaje \emph{slowdown}; si la mejor ruta
+no tiene congestión el nivel es \texttt{NONE} y \texttt{extraDelay} es nulo.
+
+% ---------------------------------------------------------------
+\subsection{Limitaciones}
+
+El algoritmo es reactivo: existe un período transitorio inicial en el que los
+buffers pueden saturarse antes de que el primer feedback y el primer re-flood
+lleguen a los nodos afectados. Esto es más pronunciado a tasas de generación
+altas (valores bajos de \texttt{interArrivalTime}). El cooldown de 200\,ms
+del re-flood introduce un retardo adicional en la propagación de cambios de
+congestión, lo que puede causar oscilaciones si la congestión varía más
+rápido que ese intervalo. Adicionalmente, los pesos en \texttt{edgeWeight}
+reflejan el estado de la red en el momento del último LS recibido, no en
+tiempo real; existe por lo tanto una ventana de inconsistencia entre el estado
+actual y el conocimiento global de la red. Finalmente, los paquetes generados
+durante la fase de descubrimiento y diseminación de LS se acumulan en
+\texttt{pendingPackets} hasta que el primer Dijkstra concluye, lo que introduce
+una latencia de inicio acotada por el tiempo de convergencia del flooding
+(típicamente inferior a 100\,ms en topologías pequeñas con el debounce de
+50\,ms configurado).
 
 \section{Evaluación comparativa}
 \label{sec:evaluacion}
@@ -739,165 +960,70 @@ semillas 1--5; reportamos la media y el máximo de demora extremo a extremo.'']}
 \textit{[Discusión basada en evidencia. ¿Se observaron bucles? ¿En qué
 condiciones? ¿Cómo los detectó o evitó?]}
 
-\section{Tarea estrella (opcional)}
-\label{sec:estrella}
+% ============================================================
+%  Sección 6 – Tarea estrella (opcional)
+% ============================================================
+\section{Tarea estrella (opcional): extensión a \textit{NetworkStar}}
 
-\guia{%
-  Si realizaron la tarea opcional, documente la generalización a topologías
-  arbitrarias y $N$ interfaces (p.\,ej.\ \texttt{networkStar}). Explique cómo
-  detectan interfaces activas y gates desconectadas. Incluya al menos un
-  experimento adicional con figura o tabla. Si no la realizaron, elimine esta
-  sección o indique brevemente por qué quedó fuera de alcance.
-}
+La tarea opcional consistió en extender el algoritmo de enrutamiento
+adaptativo con control de congestión —descrito en detalle en la
+Sección~4— a una topología estrella de $N$ nodos (\texttt{NetworkStar}).
+La principal diferencia de implementación respecto al anillo es que el
+número de interfaces por nodo es variable, por lo que se reemplazaron
+los índices fijos de gates por un recorrido dinámico sobre
+\texttt{gateSize("out")}, descartando mediante \texttt{isConnected()}
+cualquier gate sin enlace activo.
+El mecanismo de selección de ruta y el control de congestión por longitud
+de cola son idénticos a los del anillo; sólo cambia la lógica de
+\emph{flooding} inicial, donde el hub reenvía a todos sus puertos activos
+excepto el de recepción.
 
-\textit{[Contenido opcional: topología estrella, desafíos de implementación,
-resultados comparativos con el anillo.]}
+Se realizaron ocho corridas variando el tiempo entre llegadas $i$
+(de 0.5 s a 8 s), usando la topología que se puede ver en la figura ~\ref{fig:estrella}.
+La Figura~\ref{fig:estrellagraph} muestra el retardo medio extremo a extremo
+y los paquetes descartados en función de $i$.
 
-\begin{figure}[!t]
+\begin{figure*}[h]
   \centering
-  \begin{tikzpicture}[scale=0.9, every node/.style={circle, draw, minimum size=5mm, font=\scriptsize}]
-    \node (c) at (0,0) {C};
-    \node (a) at (-1.5,1) {A};
-    \node (b) at (1.5,1) {B};
-    \node (d) at (-1.5,-1) {D};
-    \node (e) at (1.5,-1) {E};
-    \draw (c) -- (a) (c) -- (b) (c) -- (d) (c) -- (e);
-  \end{tikzpicture}
-  \caption{Ejemplo esquemático de topología estrella (\texttt{networkStar}).
-  Reemplace por su figura y describa cómo se adapta el algoritmo a $N$ interfaces.}
+  \includegraphics[width=\linewidth]{figuras/estrella_topologia.png}
+  \caption{Topología \texttt{NetworkStar}, la usada para las pruebas estrella.}
   \label{fig:estrella}
+\end{figure*}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=1\linewidth]{figuras/estrella_delay.png}
+  \caption{Retardo medio en \texttt{NetworkStar}
+           en función del tiempo entre llegadas $i$.}
+  \label{fig:estrella_delay}
 \end{figure}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=1\linewidth]{figuras/estrella_linkutil.png}
+  \caption{Link utilization en \texttt{NetworkStar}
+           en función del tiempo entre llegadas $i$. Muestra el máximo, el promedio entre links activos y el promedio entre todos los links.}
+  \label{fig:estrella_linkutil}
+\end{figure}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=1\linewidth]{figuras/estrella_saltos.png}
+  \caption{Link utilization en \texttt{NetworkStar}
+           en función del tiempo entre llegadas $i$. Muestra el máximo, el promedio entre links activos y el promedio entre todos los links.}
+  \label{fig:estrella_saltos}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Delay:} cae drásticamente al aumentar el intervalo de generación, pasando de ${\sim}92$s en $i=0.5$ a ${\sim}13.6$s en $i=8$. El alto delay en los intervalos bajos refleja la saturación de los buffers cuando los paquetes se generan muy seguido, aunque el rerouting logra mantener la red operativa.
+  Ilustrado en la figura ~\ref{fig:estrella_delay}
+  \item \textbf{Link utilization:} el promedio decrece de forma monotónica de ${\sim}13.9\%$ en $i=0.5$ a ${\sim}3.5\%$ en $i=8$. Por la topología \texttt{NetworkStar}, es importante también medir el máximo (los links que hacen cuello de botella) y el promedio entre links activos (promedio descartando todos los links que no llegan a usarse). Ilustrado en la figura. ~\ref{fig:estrella_linkutil}
+  \item \textbf{Dropped packets:} cero en todos los intervalos de generación. El mecanismo de rerouting desvía el tráfico antes de que los buffers lleguen al límite, evitando por completo la pérdida de paquetes incluso en el escenario de mayor carga ($i=0.5$).
+  \item \textbf{Saltos:} presentan una leve variación en los intervalos de mayor carga --- $13.68$ saltos promedio en $i=0.5$ y $13.50$ en $i=1.0$ --- estabilizándose en $13.4$ desde $i=2.0$ en adelante. Este overhead de saltos en los intervalos bajos es la consecuencia directa del rerouting: los paquetes toman rutas levemente más largas para evitar los links congestionados. Ilustrado en la figura ~\ref{fig:estrella_saltos}
+\end{itemize}
 
 \appendix
 
-\section{Guía para tablas y gráficos con datos de OMNeT++}
-\label{ap:graficos}
-
-\guia{%
-  Este apéndice es \textbf{solo orientativo}: Les tiene que servir para saber
-  cómo pasar de la simulación a evidencia publicable. Pueden eliminarlo en
-  la entrega final.
-}
-
-\subsection{Exportar resultados}
-
-\begin{enumerate}
-  \item Ejecute cada escenario con \textbf{semillas distintas} o repeticiones
-        suficientes si busca intervalos de confianza.
-  \item Exporte \textbf{escalares} (promedio, máximo, conteo) y \textbf{vectores}
-        (series temporales) desde el IDE o con \texttt{scavetool}.
-  \item Guarde los CSV en \texttt{figuras/datos/} y documente en el paper la
-        configuración (\texttt{omnetpp.ini}, tiempo de simulación, semilla).
-\end{enumerate}
-
-\guia{%
-  Ejemplo de flujo de trabajo: (1)~simular $\rightarrow$ (2)~exportar
-  \texttt{.sca} y \texttt{.vec} $\rightarrow$ (3)~procesar con script propio o
-  planilla $\rightarrow$ (4)~generar PDF/PNG $\rightarrow$ (5)~incluir con
-  \texttt{\textbackslash includegraphics}. Mantenga los scripts en el repositorio
-  junto al paper para reproducibilidad.
-}
-
-\subsection{Ejemplo de tabla de mejoras porcentuales}
-
-Cuando compare algoritmos, una tabla de mejoras complementa la Tab.~\ref{tab:comparacion}:
-
-\begin{table}[!ht]
-  \centering
-  \caption{Mejora relativa del algoritmo propuesto vs.\ kickstarter (ejemplo).}
-  \label{tab:mejoras}
-  \coltablesetup
-  \resizebox{\columnwidth}{!}{%
-  \begin{tabular}{@{}lrr@{}}
-    \toprule
-    \textbf{Métrica (escenario)} & \textbf{Base} & \textbf{Mej. (\%)} \\
-    \midrule
-    Demora media (Caso 1) & 0.82\,s & $-43\%$ \\
-    Saltos promedio (Caso 1) & 4.0 & $-50\%$ \\
-    Demora media (Caso 2) & 1.85\,s & $-50\%$ \\
-    Ocup. máx.\ buffer (Caso 2) & 25 pkts & $-80\%$ \\
-    \bottomrule
-  \end{tabular}%
-  }
-\end{table}
-
-\guia{%
-  Calcule mejora como $(\mathrm{baseline} - \mathrm{propuesto}) / \mathrm{baseline}
-  \times 100$ para métricas donde \textbf{menor es mejor} (demora, saltos,
-  pérdidas). Para throughput, invierta la fórmula. Explique en el texto si un
-  $-43\%$ en demora es significativo en términos absolutos.
-}
-
-\subsection{Cuándo usar cada recurso gráfico}
-
-\begin{table}[!ht]
-  \centering
-  \caption{Recursos recomendados según el tipo de evidencia.}
-  \label{tab:recursos-graficos}
-  \coltablesetup
-  \resizebox{\columnwidth}{!}{%
-  \begin{tabular}{@{}p{0.28\columnwidth}p{0.30\columnwidth}p{0.34\columnwidth}@{}}
-    \toprule
-    \textbf{Objetivo} & \textbf{Recurso} & \textbf{Ejemplo} \\
-    \midrule
-    Comparar escenarios & Tabla + barras & Tab.~\ref{tab:comparacion} \\
-    Sensibilidad param. & Curva $x$ vs.\ métrica & Fig.~\ref{fig:caso2-estabilidad} \\
-    Evolución temporal & Serie de tiempo & Fig.~\ref{fig:buffer-tiempo} \\
-    Distrib. demoras & Histograma & \textit{[si aplica]} \\
-    Topología & Diagrama de red & Fig.~\ref{fig:topologia} \\
-    \bottomrule
-  \end{tabular}%
-  }
-\end{table}
-
-\begin{figure}[!t]
-  \centering
-  \begin{tikzpicture}
-    \begin{axis}[
-      width=\linewidth,
-      height=4.2cm,
-      xlabel={Tiempo de simulación (s)},
-      ylabel={Ocupación buffer (pkts)},
-      xmin=0, xmax=100,
-      ymin=0,
-      grid=major,
-      legend style={font=\scriptsize},
-    ]
-      \addplot[thick, blue] coordinates {
-        (0,0)(10,2)(20,5)(30,8)(40,12)(50,15)(60,18)(70,20)(80,22)(90,24)(100,25)
-      };
-      \addlegendentry{Kickstarter}
-      \addplot[thick, orange] coordinates {
-        (0,0)(10,1)(20,2)(30,3)(40,4)(50,4)(60,5)(70,5)(80,5)(90,5)(100,5)
-      };
-      \addlegendentry{Propuesto}
-    \end{axis}
-  \end{tikzpicture}
-  \caption{Ejemplo de serie temporal: ocupación de buffer. Útil para mostrar
-  saturación o estabilidad en el Caso~2.}
-  \label{fig:buffer-tiempo}
-\end{figure}
-
-\subsection{Incluir figuras externas en \LaTeX}
-
-Para gráficos generados con Python, R, Matplotlib o el IDE de OMNeT++:
-
-\begin{small}
-\begin{verbatim}
-\begin{figure}[!t]
-  \centering
-  \includegraphics[width=\linewidth]{figuras/mi-grafico.pdf}
-  \caption{Demora media por escenario.}
-  \label{fig:mi-grafico}
-\end{figure}
-\end{verbatim}
-\end{small}
-
-\guia{%
-  Prefiera PDF o PNG de alta resolución. En el texto, \textbf{siempre} referencie
-  la figura \textbf{antes} de que aparezca y explique qué se ve: no basta con
-  insertar el gráfico sin interpretación.
-}
 
 \section{Checklist de entrega del paper}
 \label{ap:checklist}
