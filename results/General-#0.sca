@@ -1,39 +1,457 @@
-version 2
-run General-0-20190527-18:23:28-7046
+version 3
+run General-0-20260608-21:56:35-3061
 attr configname General
-attr datetime 20190527-18:23:28
+attr datetime 20260608-21:56:35
+attr datetimef 20260608-215635
 attr experiment General
 attr inifile omnetpp.ini
 attr iterationvars ""
+attr iterationvarsd ""
 attr iterationvarsf ""
 attr measurement ""
 attr network Network
-attr processid 7046
+attr processid 3061
 attr repetition 0
 attr replication #0
 attr resultdir results
 attr runnumber 0
 attr seedset 0
-param Network.node[0].app.destination 5
-param Network.node[0].app.interArrivalTime exponential(1)
-param Network.node[0].app.packetByteSize 125000
-param Network.node[2].app.destination 5
-param Network.node[2].app.interArrivalTime exponential(1)
-param Network.node[2].app.packetByteSize 125000
+config network Network
+config sim-time-limit 200s
+config **.cmdenv-log-level DEBUG
+config cmdenv-output-file stdout
+config **.net.cmdenv-log-level DEBUG
+config **.lnk.cmdenv-log-level DEBUG
+config Network.node[0].app.interArrivalTime exponential(1)
+config Network.node[0].app.packetByteSize 125000
+config Network.node[0].app.destination 5
+config Network.node[2].app.interArrivalTime exponential(1)
+config Network.node[2].app.packetByteSize 125000
+config Network.node[2].app.destination 5
 
-scalar Network.node[0].app 	"Average delay" 	-nan
-scalar Network.node[0].app 	"Number of packets" 	0
-scalar Network.node[1].app 	"Average delay" 	-nan
-scalar Network.node[1].app 	"Number of packets" 	0
-scalar Network.node[2].app 	"Average delay" 	-nan
-scalar Network.node[2].app 	"Number of packets" 	0
-scalar Network.node[3].app 	"Average delay" 	-nan
-scalar Network.node[3].app 	"Number of packets" 	0
-scalar Network.node[4].app 	"Average delay" 	-nan
-scalar Network.node[4].app 	"Number of packets" 	0
-scalar Network.node[5].app 	"Average delay" 	51.159159092181
-scalar Network.node[5].app 	"Number of packets" 	196
-scalar Network.node[6].app 	"Average delay" 	-nan
-scalar Network.node[6].app 	"Number of packets" 	0
-scalar Network.node[7].app 	"Average delay" 	-nan
-scalar Network.node[7].app 	"Number of packets" 	0
+par Network.node[0].toNod$o[1].channel typename "\"ned.DatarateChannel\""
+par Network.node[0].toNod$o[1].channel disabled false
+attr mutable ""
+par Network.node[0].toNod$o[1].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[0].toNod$o[1].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[0].toNod$o[1].channel ber 0
+attr mutable ""
+par Network.node[0].toNod$o[1].channel per 0
+attr mutable ""
+par Network.node[1].toNod$o[0].channel typename "\"ned.DatarateChannel\""
+par Network.node[1].toNod$o[0].channel disabled false
+attr mutable ""
+par Network.node[1].toNod$o[0].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[1].toNod$o[0].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[1].toNod$o[0].channel ber 0
+attr mutable ""
+par Network.node[1].toNod$o[0].channel per 0
+attr mutable ""
+par Network.node[1].toNod$o[1].channel typename "\"ned.DatarateChannel\""
+par Network.node[1].toNod$o[1].channel disabled false
+attr mutable ""
+par Network.node[1].toNod$o[1].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[1].toNod$o[1].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[1].toNod$o[1].channel ber 0
+attr mutable ""
+par Network.node[1].toNod$o[1].channel per 0
+attr mutable ""
+par Network.node[2].toNod$o[0].channel typename "\"ned.DatarateChannel\""
+par Network.node[2].toNod$o[0].channel disabled false
+attr mutable ""
+par Network.node[2].toNod$o[0].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[2].toNod$o[0].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[2].toNod$o[0].channel ber 0
+attr mutable ""
+par Network.node[2].toNod$o[0].channel per 0
+attr mutable ""
+par Network.node[2].toNod$o[1].channel typename "\"ned.DatarateChannel\""
+par Network.node[2].toNod$o[1].channel disabled false
+attr mutable ""
+par Network.node[2].toNod$o[1].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[2].toNod$o[1].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[2].toNod$o[1].channel ber 0
+attr mutable ""
+par Network.node[2].toNod$o[1].channel per 0
+attr mutable ""
+par Network.node[3].toNod$o[0].channel typename "\"ned.DatarateChannel\""
+par Network.node[3].toNod$o[0].channel disabled false
+attr mutable ""
+par Network.node[3].toNod$o[0].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[3].toNod$o[0].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[3].toNod$o[0].channel ber 0
+attr mutable ""
+par Network.node[3].toNod$o[0].channel per 0
+attr mutable ""
+par Network.node[3].toNod$o[1].channel typename "\"ned.DatarateChannel\""
+par Network.node[3].toNod$o[1].channel disabled false
+attr mutable ""
+par Network.node[3].toNod$o[1].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[3].toNod$o[1].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[3].toNod$o[1].channel ber 0
+attr mutable ""
+par Network.node[3].toNod$o[1].channel per 0
+attr mutable ""
+par Network.node[4].toNod$o[0].channel typename "\"ned.DatarateChannel\""
+par Network.node[4].toNod$o[0].channel disabled false
+attr mutable ""
+par Network.node[4].toNod$o[0].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[4].toNod$o[0].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[4].toNod$o[0].channel ber 0
+attr mutable ""
+par Network.node[4].toNod$o[0].channel per 0
+attr mutable ""
+par Network.node[4].toNod$o[1].channel typename "\"ned.DatarateChannel\""
+par Network.node[4].toNod$o[1].channel disabled false
+attr mutable ""
+par Network.node[4].toNod$o[1].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[4].toNod$o[1].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[4].toNod$o[1].channel ber 0
+attr mutable ""
+par Network.node[4].toNod$o[1].channel per 0
+attr mutable ""
+par Network.node[5].toNod$o[0].channel typename "\"ned.DatarateChannel\""
+par Network.node[5].toNod$o[0].channel disabled false
+attr mutable ""
+par Network.node[5].toNod$o[0].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[5].toNod$o[0].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[5].toNod$o[0].channel ber 0
+attr mutable ""
+par Network.node[5].toNod$o[0].channel per 0
+attr mutable ""
+par Network.node[5].toNod$o[1].channel typename "\"ned.DatarateChannel\""
+par Network.node[5].toNod$o[1].channel disabled false
+attr mutable ""
+par Network.node[5].toNod$o[1].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[5].toNod$o[1].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[5].toNod$o[1].channel ber 0
+attr mutable ""
+par Network.node[5].toNod$o[1].channel per 0
+attr mutable ""
+par Network.node[6].toNod$o[0].channel typename "\"ned.DatarateChannel\""
+par Network.node[6].toNod$o[0].channel disabled false
+attr mutable ""
+par Network.node[6].toNod$o[0].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[6].toNod$o[0].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[6].toNod$o[0].channel ber 0
+attr mutable ""
+par Network.node[6].toNod$o[0].channel per 0
+attr mutable ""
+par Network.node[6].toNod$o[1].channel typename "\"ned.DatarateChannel\""
+par Network.node[6].toNod$o[1].channel disabled false
+attr mutable ""
+par Network.node[6].toNod$o[1].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[6].toNod$o[1].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[6].toNod$o[1].channel ber 0
+attr mutable ""
+par Network.node[6].toNod$o[1].channel per 0
+attr mutable ""
+par Network.node[7].toNod$o[0].channel typename "\"ned.DatarateChannel\""
+par Network.node[7].toNod$o[0].channel disabled false
+attr mutable ""
+par Network.node[7].toNod$o[0].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[7].toNod$o[0].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[7].toNod$o[0].channel ber 0
+attr mutable ""
+par Network.node[7].toNod$o[0].channel per 0
+attr mutable ""
+par Network.node[7].toNod$o[1].channel typename "\"ned.DatarateChannel\""
+par Network.node[7].toNod$o[1].channel disabled false
+attr mutable ""
+par Network.node[7].toNod$o[1].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[7].toNod$o[1].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[7].toNod$o[1].channel ber 0
+attr mutable ""
+par Network.node[7].toNod$o[1].channel per 0
+attr mutable ""
+par Network.node[0].toNod$o[0].channel typename "\"ned.DatarateChannel\""
+par Network.node[0].toNod$o[0].channel disabled false
+attr mutable ""
+par Network.node[0].toNod$o[0].channel delay 0.0001s
+attr mutable ""
+attr unit s
+par Network.node[0].toNod$o[0].channel datarate 1e+06bps
+attr mutable ""
+attr unit bps
+par Network.node[0].toNod$o[0].channel ber 0
+attr mutable ""
+par Network.node[0].toNod$o[0].channel per 0
+attr mutable ""
+par Network.node[0].app typename "\"App\""
+par Network.node[0].app interArrivalTime exponential(1)
+par Network.node[0].app packetByteSize 125000
+par Network.node[0].app destination 5
+scalar Network.node[0].app "Average delay" -nan
+scalar Network.node[0].app "Number of packets" 0
+par Network.node[0].net typename "\"Net\""
+par Network.node[0].net congestionControl true
+scalar Network.node[0].net "Promedio de saltos" -nan
+par Network.node[0].lnk[0] typename "\"Lnk\""
+par Network.node[0].lnk[0] bufferSize 200
+par Network.node[0].lnk[0] bufferLength 3
+attr mutable ""
+par Network.node[0].lnk[0] connected true
+attr mutable ""
+scalar Network.node[0].lnk[0] "Link Utilization" 0.96001152
+scalar Network.node[0].lnk[0] "Dropped Packets" 0
+par Network.node[0].lnk[1] typename "\"Lnk\""
+par Network.node[0].lnk[1] bufferSize 200
+par Network.node[0].lnk[1] bufferLength 0
+attr mutable ""
+par Network.node[0].lnk[1] connected true
+attr mutable ""
+scalar Network.node[0].lnk[1] "Link Utilization" 1.408e-05
+scalar Network.node[0].lnk[1] "Dropped Packets" 0
+par Network.node[0] typename "\"Node\""
+par Network.node[0] interfaces 2
+par Network.node[1].app typename "\"App\""
+par Network.node[1].app interArrivalTime 0
+par Network.node[1].app packetByteSize 125
+par Network.node[1].app destination 0
+scalar Network.node[1].app "Average delay" -nan
+scalar Network.node[1].app "Number of packets" 0
+par Network.node[1].net typename "\"Net\""
+par Network.node[1].net congestionControl true
+scalar Network.node[1].net "Promedio de saltos" -nan
+par Network.node[1].lnk[0] typename "\"Lnk\""
+par Network.node[1].lnk[0] bufferSize 200
+par Network.node[1].lnk[0] bufferLength 0
+attr mutable ""
+par Network.node[1].lnk[0] connected true
+attr mutable ""
+scalar Network.node[1].lnk[0] "Link Utilization" 1.152e-05
+scalar Network.node[1].lnk[0] "Dropped Packets" 0
+par Network.node[1].lnk[1] typename "\"Lnk\""
+par Network.node[1].lnk[1] bufferSize 200
+par Network.node[1].lnk[1] bufferLength 0
+attr mutable ""
+par Network.node[1].lnk[1] connected true
+attr mutable ""
+scalar Network.node[1].lnk[1] "Link Utilization" 1.408e-05
+scalar Network.node[1].lnk[1] "Dropped Packets" 0
+par Network.node[1] typename "\"Node\""
+par Network.node[1] interfaces 2
+par Network.node[2].app typename "\"App\""
+par Network.node[2].app interArrivalTime exponential(1)
+par Network.node[2].app packetByteSize 125000
+par Network.node[2].app destination 5
+scalar Network.node[2].app "Average delay" -nan
+scalar Network.node[2].app "Number of packets" 0
+par Network.node[2].net typename "\"Net\""
+par Network.node[2].net congestionControl true
+scalar Network.node[2].net "Promedio de saltos" -nan
+par Network.node[2].lnk[0] typename "\"Lnk\""
+par Network.node[2].lnk[0] bufferSize 200
+par Network.node[2].lnk[0] bufferLength 0
+attr mutable ""
+par Network.node[2].lnk[0] connected true
+attr mutable ""
+scalar Network.node[2].lnk[0] "Link Utilization" 1.152e-05
+scalar Network.node[2].lnk[0] "Dropped Packets" 0
+par Network.node[2].lnk[1] typename "\"Lnk\""
+par Network.node[2].lnk[1] bufferSize 200
+par Network.node[2].lnk[1] bufferLength 6
+attr mutable ""
+par Network.node[2].lnk[1] connected true
+attr mutable ""
+scalar Network.node[2].lnk[1] "Link Utilization" 0.94501408
+scalar Network.node[2].lnk[1] "Dropped Packets" 0
+par Network.node[2] typename "\"Node\""
+par Network.node[2] interfaces 2
+par Network.node[3].app typename "\"App\""
+par Network.node[3].app interArrivalTime 0
+par Network.node[3].app packetByteSize 125
+par Network.node[3].app destination 0
+scalar Network.node[3].app "Average delay" -nan
+scalar Network.node[3].app "Number of packets" 0
+par Network.node[3].net typename "\"Net\""
+par Network.node[3].net congestionControl true
+scalar Network.node[3].net "Promedio de saltos" -nan
+par Network.node[3].lnk[0] typename "\"Lnk\""
+par Network.node[3].lnk[0] bufferSize 200
+par Network.node[3].lnk[0] bufferLength 0
+attr mutable ""
+par Network.node[3].lnk[0] connected true
+attr mutable ""
+scalar Network.node[3].lnk[0] "Link Utilization" 1.408e-05
+scalar Network.node[3].lnk[0] "Dropped Packets" 0
+par Network.node[3].lnk[1] typename "\"Lnk\""
+par Network.node[3].lnk[1] bufferSize 200
+par Network.node[3].lnk[1] bufferLength 0
+attr mutable ""
+par Network.node[3].lnk[1] connected true
+attr mutable ""
+scalar Network.node[3].lnk[1] "Link Utilization" 0.94001408
+scalar Network.node[3].lnk[1] "Dropped Packets" 0
+par Network.node[3] typename "\"Node\""
+par Network.node[3] interfaces 2
+par Network.node[4].app typename "\"App\""
+par Network.node[4].app interArrivalTime 0
+par Network.node[4].app packetByteSize 125
+par Network.node[4].app destination 0
+scalar Network.node[4].app "Average delay" -nan
+scalar Network.node[4].app "Number of packets" 0
+par Network.node[4].net typename "\"Net\""
+par Network.node[4].net congestionControl true
+scalar Network.node[4].net "Promedio de saltos" -nan
+par Network.node[4].lnk[0] typename "\"Lnk\""
+par Network.node[4].lnk[0] bufferSize 200
+par Network.node[4].lnk[0] bufferLength 0
+attr mutable ""
+par Network.node[4].lnk[0] connected true
+attr mutable ""
+scalar Network.node[4].lnk[0] "Link Utilization" 1.536e-05
+scalar Network.node[4].lnk[0] "Dropped Packets" 0
+par Network.node[4].lnk[1] typename "\"Lnk\""
+par Network.node[4].lnk[1] bufferSize 200
+par Network.node[4].lnk[1] bufferLength 0
+attr mutable ""
+par Network.node[4].lnk[1] connected true
+attr mutable ""
+scalar Network.node[4].lnk[1] "Link Utilization" 0.93501152
+scalar Network.node[4].lnk[1] "Dropped Packets" 0
+par Network.node[4] typename "\"Node\""
+par Network.node[4] interfaces 2
+par Network.node[5].app typename "\"App\""
+par Network.node[5].app interArrivalTime 0
+par Network.node[5].app packetByteSize 125
+par Network.node[5].app destination 0
+scalar Network.node[5].app "Average delay" 6.6447519707538
+scalar Network.node[5].app "Number of packets" 377
+par Network.node[5].net typename "\"Net\""
+par Network.node[5].net congestionControl true
+scalar Network.node[5].net "Promedio de saltos" 3
+par Network.node[5].lnk[0] typename "\"Lnk\""
+par Network.node[5].lnk[0] bufferSize 200
+par Network.node[5].lnk[0] bufferLength 0
+attr mutable ""
+par Network.node[5].lnk[0] connected true
+attr mutable ""
+scalar Network.node[5].lnk[0] "Link Utilization" 1.408e-05
+scalar Network.node[5].lnk[0] "Dropped Packets" 0
+par Network.node[5].lnk[1] typename "\"Lnk\""
+par Network.node[5].lnk[1] bufferSize 200
+par Network.node[5].lnk[1] bufferLength 0
+attr mutable ""
+par Network.node[5].lnk[1] connected true
+attr mutable ""
+scalar Network.node[5].lnk[1] "Link Utilization" 1.152e-05
+scalar Network.node[5].lnk[1] "Dropped Packets" 0
+par Network.node[5] typename "\"Node\""
+par Network.node[5] interfaces 2
+par Network.node[6].app typename "\"App\""
+par Network.node[6].app interArrivalTime 0
+par Network.node[6].app packetByteSize 125
+par Network.node[6].app destination 0
+scalar Network.node[6].app "Average delay" -nan
+scalar Network.node[6].app "Number of packets" 0
+par Network.node[6].net typename "\"Net\""
+par Network.node[6].net congestionControl true
+scalar Network.node[6].net "Promedio de saltos" -nan
+par Network.node[6].lnk[0] typename "\"Lnk\""
+par Network.node[6].lnk[0] bufferSize 200
+par Network.node[6].lnk[0] bufferLength 0
+attr mutable ""
+par Network.node[6].lnk[0] connected true
+attr mutable ""
+scalar Network.node[6].lnk[0] "Link Utilization" 0.95001152
+scalar Network.node[6].lnk[0] "Dropped Packets" 0
+par Network.node[6].lnk[1] typename "\"Lnk\""
+par Network.node[6].lnk[1] bufferSize 200
+par Network.node[6].lnk[1] bufferLength 0
+attr mutable ""
+par Network.node[6].lnk[1] connected true
+attr mutable ""
+scalar Network.node[6].lnk[1] "Link Utilization" 1.536e-05
+scalar Network.node[6].lnk[1] "Dropped Packets" 0
+par Network.node[6] typename "\"Node\""
+par Network.node[6] interfaces 2
+par Network.node[7].app typename "\"App\""
+par Network.node[7].app interArrivalTime 0
+par Network.node[7].app packetByteSize 125
+par Network.node[7].app destination 0
+scalar Network.node[7].app "Average delay" -nan
+scalar Network.node[7].app "Number of packets" 0
+par Network.node[7].net typename "\"Net\""
+par Network.node[7].net congestionControl true
+scalar Network.node[7].net "Promedio de saltos" -nan
+par Network.node[7].lnk[0] typename "\"Lnk\""
+par Network.node[7].lnk[0] bufferSize 200
+par Network.node[7].lnk[0] bufferLength 0
+attr mutable ""
+par Network.node[7].lnk[0] connected true
+attr mutable ""
+scalar Network.node[7].lnk[0] "Link Utilization" 0.95501152
+scalar Network.node[7].lnk[0] "Dropped Packets" 0
+par Network.node[7].lnk[1] typename "\"Lnk\""
+par Network.node[7].lnk[1] bufferSize 200
+par Network.node[7].lnk[1] bufferLength 0
+attr mutable ""
+par Network.node[7].lnk[1] connected true
+attr mutable ""
+scalar Network.node[7].lnk[1] "Link Utilization" 1.664e-05
+scalar Network.node[7].lnk[1] "Dropped Packets" 0
+par Network.node[7] typename "\"Node\""
+par Network.node[7] interfaces 2
+par Network typename "\"Network\""
+
