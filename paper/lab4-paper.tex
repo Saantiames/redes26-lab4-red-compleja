@@ -1040,39 +1040,37 @@ tráfico generado.
   \label{fig:paquetes-comp}
 \end{figure}
 
-\section{Guía para tablas y gráficos con datos de OMNeT++}
-\label{ap:graficos}
+% ============================================================
+%  Sección 6 – Tarea estrella (opcional)
+% ============================================================
+\section{Tarea estrella: extensión a \textit{NetworkStar}}
 
-\guia{%
-  Este apéndice es \textbf{solo orientativo}: Les tiene que servir para saber
-  cómo pasar de la simulación a evidencia publicable. Pueden eliminarlo en
-  la entrega final.
-}
+La tarea opcional consistió en extender el algoritmo de enrutamiento
+adaptativo con control de congestión —descrito en detalle en la
+Sección~4— a una topología estrella de $N$ nodos (\texttt{NetworkStar}).
+La principal diferencia de implementación respecto al anillo es que el
+número de interfaces por nodo es variable, por lo que se reemplazaron
+los índices fijos de gates por un recorrido dinámico sobre
+\texttt{gateSize("out")}, descartando mediante \texttt{isConnected()}
+cualquier gate sin enlace activo.
+El mecanismo de selección de ruta y el control de congestión por longitud
+de cola son idénticos a los del anillo; sólo cambia la lógica de
+\emph{flooding} inicial, donde el hub reenvía a todos sus puertos activos
+excepto el de recepción.
 
-\subsection{Exportar resultados}
+Se realizaron ocho corridas variando el tiempo entre llegadas $i$
+(de 0.5 s a 8 s), usando la topología que se puede ver en la figura ~\ref{fig:estrella}.
+La Figura~\ref{fig:estrellagraph} muestra el retardo medio extremo a extremo
+y los paquetes descartados en función de $i$.
 
-\begin{enumerate}
-  \item Ejecute cada escenario con \textbf{semillas distintas} o repeticiones
-        suficientes si busca intervalos de confianza.
-  \item Exporte \textbf{escalares} (promedio, máximo, conteo) y \textbf{vectores}
-        (series temporales) desde el IDE o con \texttt{scavetool}.
-  \item Guarde los CSV en \texttt{figuras/datos/} y documente en el paper la
-        configuración (\texttt{omnetpp.ini}, tiempo de simulación, semilla).
-\end{enumerate}
+\begin{figure*}[h]
+  \centering
+  \includegraphics[width=\linewidth]{figuras/estrella_topologia.png}
+  \caption{Topología \texttt{NetworkStar}, la usada para las pruebas estrella.}
+  \label{fig:estrella}
+\end{figure*}
 
-\guia{%
-  Ejemplo de flujo de trabajo: (1)~simular $\rightarrow$ (2)~exportar
-  \texttt{.sca} y \texttt{.vec} $\rightarrow$ (3)~procesar con script propio o
-  planilla $\rightarrow$ (4)~generar PDF/PNG $\rightarrow$ (5)~incluir con
-  \texttt{\textbackslash includegraphics}. Mantenga los scripts en el repositorio
-  junto al paper para reproducibilidad.
-}
-
-\subsection{Ejemplo de tabla de mejoras porcentuales}
-
-Cuando compare algoritmos, una tabla de mejoras complementa la Tab.~\ref{tab:comparacion}:
-
-\begin{table}[!ht]
+\begin{figure}[!ht]
   \centering
   \includegraphics[width=1\linewidth]{figuras/estrella_delay.png}
   \caption{Retardo medio en \texttt{NetworkStar}
@@ -1169,7 +1167,7 @@ bucles mediante [...]. Como trabajo futuro proponemos [...].'']}
 
 \section*{Agradecimientos}
 
-Opcional: reconocimientos a la cátedra, compañeros o herramientas.
+Queríamos reconocer personalmente a Juan Fraire por su colaboración con su feedback a nuestro trabajo y a nuestra formación como estudiantes.
 
 % Bibliografía mínima de ejemplo
 \begin{thebibliography}{99}

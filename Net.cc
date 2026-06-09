@@ -10,10 +10,14 @@
 #include <queue>
 #include <climits>
 #include <algorithm>
+#include <sstream>
 
 using namespace omnetpp;
 
 enum CongestionLevel { NONE = 0, MEDIUM = 1, LIMIT = 2 };
+
+// Intervalo mínimo entre re-floods del mismo nodo (evita tormentas de LS)
+static const double LS_COOLDOWN = 0.200;  // 200 ms
 
 class Net : public cSimpleModule {
 private:
@@ -24,32 +28,40 @@ private:
     double myIAT;
 
     // Descubrimiento de vecinos (hello/echo)
-    std::set<int>         activeGates;      // gates con vecino confirmado
-    std::map<int,int>     gateToNeighbor;   // gate -> índice del vecino
-    std::map<int,int>     neighborToGate;   // índice del vecino -> gate local
+    std::set<int>         activeGates;
+    std::map<int,int>     gateToNeighbor;
+    std::map<int,int>     neighborToGate;
     bool                  discoveryDone;
     int                   helloPending;
     cMessage*             dijkstraTimer;
     bool                  dijkstraPending;
-    cMessage*             helloTimeout;    // cierra el descubrimiento si algún gate no responde
-    int                   totalGates;      // cuántos hellos mandamos en total
+    cMessage*             helloTimeout;
+    int                   totalGates;
 
-    // Base de datos de estado de enlace (LSDB)
-    // lsdb[u] = conjunto de vecinos de u
-    std::map<int, std::set<int>> lsdb;
+    // LSDB extendida: vecinos + pesos de arista
+    // lsdb[u]          = conjunto de vecinos de u
+    // edgeWeight[u][v] = peso de la arista u->v según el último LS de u
+    std::map<int, std::set<int>>         lsdb;
+    std::map<int, std::map<int,double>>  edgeWeight;
     bool          routingReady;
-    std::set<int> lsdbReceived;  // orígenes ya procesados (evita loops)
+
+    // Control de duplicados con número de secuencia (permite re-floods)
+    std::map<int,int> lsdbSeqNum;   // origen -> último seq procesado
+    int               mySeqNum;     // secuencia propia, incrementa en cada flood
+
+    // Cooldown de re-flood propio
+    cMessage* lsRefloodTimer;
+    bool      lsRefloodPending;
 
     // Tabla de ruteo
-    std::map<int,int>                   nextHopTable;  // dest -> gate local
-    std::map<int, std::map<int,double>> edgeWeight;    // pesos para Dijkstra
+    std::map<int,int> nextHopTable;
 
     // Paquetes en espera hasta que las rutas estén listas
     std::queue<Packet*> pendingPackets;
 
-    // Control de congestión
-    std::map<int,int>              lastReportedLevel;    // gate -> nivel reportado
-    std::map<int, std::set<int>>   knownEmittersOnGate;  // gate -> emisores conocidos
+    // Control de congestión local
+    std::map<int,int>              lastReportedLevel;
+    std::map<int, std::set<int>>   knownEmittersOnGate;
 
     // Cola de salida para mensajes de link-state pendientes por gate
     std::map<int, std::queue<cPacket*>> pendingLS;
@@ -58,7 +70,10 @@ private:
     void handleHello(cMessage* msg);
     void handleEcho(cMessage* msg);
 
-    void startLinkStateFlood();
+    // Construye el string "vecino:peso,..." con los pesos actuales de mis aristas
+    std::string buildWeightString();
+    void floodLinkState();           // flood inmediato (descubrimiento inicial)
+    void scheduleReflood();          // reflood con cooldown (cambio de congestión)
     void handleLinkState(cMessage* msg);
 
     void runDijkstra();
@@ -91,6 +106,7 @@ Net::~Net() {
     cancelAndDelete(dijkstraTimer);
     cancelAndDelete(lsFlushTimer);
     cancelAndDelete(helloTimeout);
+    cancelAndDelete(lsRefloodTimer);
     for (auto& kv : pendingLS)
         while (!kv.second.empty()) { delete kv.second.front(); kv.second.pop(); }
     while (!pendingPackets.empty()) {
@@ -103,24 +119,23 @@ void Net::initialize() {
     hopCountVector.setName("Cantidad de saltos");
     hopCountStats.setName("Saltos totales");
 
-    myIndex       = getParentModule()->getIndex();
-    myIAT         = 0.0;
-    discoveryDone = false;
-    helloPending  = 0;
-    routingReady  = false;
-    dijkstraPending = false;
-    totalGates    = 0;
+    myIndex          = getParentModule()->getIndex();
+    myIAT            = 0.0;
+    discoveryDone    = false;
+    helloPending     = 0;
+    routingReady     = false;
+    dijkstraPending  = false;
+    totalGates       = 0;
+    mySeqNum         = 0;
+    lsRefloodPending = false;
 
-    lsFlushTimer  = new cMessage("lsFlushTimer");
-    dijkstraTimer = new cMessage("dijkstraTimer");
-    helloTimeout  = new cMessage("helloTimeout");
+    lsFlushTimer    = new cMessage("lsFlushTimer");
+    dijkstraTimer   = new cMessage("dijkstraTimer");
+    helloTimeout    = new cMessage("helloTimeout");
+    lsRefloodTimer  = new cMessage("lsRefloodTimer");
 
     int numGates = gateSize("toLnk$o");
     for (int g = 0; g < numGates; g++) {
-        // Solo mandar hello a gates con cable físico confirmado.
-        // El .ini setea connected=true en los Lnk cuyo toNod[i] está cableado;
-        // los demás quedan en false (default del .ned) y se saltan sin intentar
-        // un send() que causaría crash en el gate exterior desconectado.
         cModule* lnkMod = getParentModule()->getSubmodule("lnk", g);
         if (!lnkMod || !lnkMod->par("connected").boolValue()) continue;
 
@@ -135,12 +150,9 @@ void Net::initialize() {
     totalGates = helloPending;
 
     if (totalGates == 0) {
-        // Nodo sin gates: no hay vecinos posibles
         discoveryDone = true;
-        startLinkStateFlood();
+        floodLinkState();
     } else {
-        // Timeout generoso: si algún gate no tiene vecino nunca llegará el echo.
-        // 1 segundo es más que suficiente para que todos los echos válidos lleguen.
         scheduleAt(simTime() + 1.0, helloTimeout);
     }
 }
@@ -149,12 +161,12 @@ void Net::finish() {
     recordScalar("Promedio de saltos", hopCountStats.getMean());
 }
 
+// ── Hello / Echo ─────────────────────────────────────────────────────────────
+
 void Net::handleHello(cMessage* msg) {
-    // Lnk estampa "inGate" en todo paquete que llega por toOut$i.
-    // Lo usamos para saber nuestro gate local sin llamar a getArrivalGate().
-    int inGate       = (int)msg->par("inGate").longValue();
-    int senderGate   = (int)msg->par("fromGate").longValue(); // gate del EMISOR del hello
-    int fromNode     = (int)msg->par("fromNode").longValue();
+    int inGate     = (int)msg->par("inGate").longValue();
+    int senderGate = (int)msg->par("fromGate").longValue();
+    int fromNode   = (int)msg->par("fromNode").longValue();
 
     gateToNeighbor[inGate]   = fromNode;
     neighborToGate[fromNode] = inGate;
@@ -162,8 +174,6 @@ void Net::handleHello(cMessage* msg) {
     cPacket* echo = new cPacket("echo");
     echo->setKind(6);
     echo->setByteLength(16);
-    // Devolvemos el gate del EMISOR (no el nuestro) para que él sepa
-    // cuál de sus propios gates apunta hacia nosotros.
     echo->addPar("fromGate") = senderGate;
     echo->addPar("fromNode") = myIndex;
     send(echo, "toLnk$o", inGate);
@@ -171,8 +181,6 @@ void Net::handleHello(cMessage* msg) {
 }
 
 void Net::handleEcho(cMessage* msg) {
-    // El echo devuelve fromGate = nuestro gate local original (lo pusimos nosotros
-    // en el hello con addPar("fromGate") = g). No necesitamos getArrivalGate().
     int g        = (int)msg->par("fromGate").longValue();
     int neighbor = (int)msg->par("fromNode").longValue();
 
@@ -180,55 +188,73 @@ void Net::handleEcho(cMessage* msg) {
     gateToNeighbor[g]        = neighbor;
     neighborToGate[neighbor] = g;
 
-    // Notificar al Lnk que este gate tiene vecino confirmado.
-    // Lnk arranca con connected=false; lo activamos aquí para que
-    // empiece a transmitir sin necesitar inspeccionar sus propios gates.
     cModule* lnkMod = getParentModule()->getSubmodule("lnk", g);
     if (lnkMod) lnkMod->par("connected") = true;
 
     helloPending--;
-    std::cerr << "[DBG-ECHO] Nodo " << myIndex << ": echo del nodo " << neighbor
-              << " en gate " << g << ", helloPending=" << helloPending << "\n";
     delete msg;
 
     if (helloPending == 0) {
-        // Todos los gates respondieron: cancelar timeout y cerrar descubrimiento
         cancelEvent(helloTimeout);
         discoveryDone = true;
-        std::cerr << "[DBG-ECHO] Nodo " << myIndex << ": descubrimiento COMPLETO. activeGates={";
-        for (int ag : activeGates) std::cerr << ag << " ";
-        std::cerr << "} neighborToGate={";
-        for (auto& kv : neighborToGate) std::cerr << kv.first << "->" << kv.second << " ";
-        std::cerr << "}\n";
 
         cModule* appMod = getParentModule()->getSubmodule("app");
         if (appMod->par("interArrivalTime").doubleValue() > 0)
             myIAT = appMod->par("interArrivalTime").doubleValue();
 
-        startLinkStateFlood();
+        floodLinkState();
     }
 }
 
-// Cada nodo difunde un mensaje con su lista de vecinos (kind=7).
-// Se usa flooding con control de duplicados para evitar loops.
-void Net::startLinkStateFlood() {
-    std::string neighborList = "";
-    for (auto& kv : neighborToGate)
-        neighborList += std::to_string(kv.first) + ",";
+// ── Link-State flooding ───────────────────────────────────────────────────────
 
-    std::cerr << "[DBG-LS] Nodo " << myIndex << ": startLinkStateFlood neighborList=" << neighborList
-              << " activeGates.size=" << activeGates.size() << "\n";
+// Construye "vecino:peso,vecino:peso,..." usando los pesos actuales de mis gates.
+// Los vecinos sin congestión reportada tienen peso 1.0.
+std::string Net::buildWeightString() {
+    std::ostringstream oss;
+    for (auto& kv : neighborToGate) {
+        int neighbor = kv.first;
+        int g        = kv.second;
+        double w     = 1.0;
+        if (lastReportedLevel.count(g)) {
+            int lvl = lastReportedLevel[g];
+            if      (lvl == LIMIT)  w = 10.0;
+            else if (lvl == MEDIUM) w = 3.0;
+        }
+        oss << neighbor << ":" << w << ",";
+    }
+    return oss.str();
+}
 
-    for (auto& kv : neighborToGate)
-        lsdb[myIndex].insert(kv.first);
-    lsdbReceived.insert(myIndex);
+// Flood inicial (o re-flood inmediato tras descubrimiento).
+void Net::floodLinkState() {
+    mySeqNum++;
+    std::string weightStr = buildWeightString();
+
+    // Actualizar mi propia entrada en la LSDB
+    lsdb[myIndex].clear();
+    edgeWeight[myIndex].clear();
+    for (auto& kv : neighborToGate) {
+        int neighbor = kv.first;
+        int g        = kv.second;
+        lsdb[myIndex].insert(neighbor);
+        double w = 1.0;
+        if (lastReportedLevel.count(g)) {
+            int lvl = lastReportedLevel[g];
+            if      (lvl == LIMIT)  w = 10.0;
+            else if (lvl == MEDIUM) w = 3.0;
+        }
+        edgeWeight[myIndex][neighbor] = w;
+    }
+    lsdbSeqNum[myIndex] = mySeqNum;
 
     for (int g : activeGates) {
         cPacket* ls = new cPacket("linkState");
         ls->setKind(7);
         ls->setByteLength(64);
         ls->addPar("origin")    = myIndex;
-        ls->addPar("neighbors") = neighborList.c_str();
+        ls->addPar("seq")       = mySeqNum;
+        ls->addPar("neighbors") = weightStr.c_str();  // "vecino:peso,..."
         pendingLS[g].push(ls);
     }
 
@@ -238,31 +264,44 @@ void Net::startLinkStateFlood() {
     if (activeGates.empty()) routingReady = true;
 }
 
+// Re-flood con cooldown: si ya hay uno pendiente no lo duplica.
+void Net::scheduleReflood() {
+    if (lsRefloodPending) return;
+    lsRefloodPending = true;
+    if (!lsRefloodTimer->isScheduled())
+        scheduleAt(simTime() + LS_COOLDOWN, lsRefloodTimer);
+}
+
 void Net::handleLinkState(cMessage* msg) {
     int origin = (int)msg->par("origin").longValue();
+    int seq    = (int)msg->par("seq").longValue();
 
-    if (origin == myIndex || lsdbReceived.count(origin)) {
+    // Descartar si ya procesamos una versión igual o más nueva
+    if (lsdbSeqNum.count(origin) && seq <= lsdbSeqNum[origin]) {
         delete msg;
         return;
     }
-    lsdbReceived.insert(origin);
-    std::cerr << "[DBG-LS] Nodo " << myIndex << ": LS recibido de origin=" << origin
-              << " lsdbReceived.size=" << lsdbReceived.size() << "\n";
+    lsdbSeqNum[origin] = seq;
 
-    // Parsear la lista de vecinos e insertarla en la LSDB
-    std::string neighbors = msg->par("neighbors").stringValue();
-    std::set<int>& nb = lsdb[origin];
+    // Parsear "vecino:peso,vecino:peso,..."
+    std::string raw = msg->par("neighbors").stringValue();
+    lsdb[origin].clear();
+    edgeWeight[origin].clear();
+
     size_t pos = 0;
-    while (pos < neighbors.size()) {
-        size_t comma = neighbors.find(',', pos);
-        if (comma == std::string::npos) break;
-        nb.insert(std::stoi(neighbors.substr(pos, comma - pos)));
+    while (pos < raw.size()) {
+        size_t colon = raw.find(':', pos);
+        size_t comma = raw.find(',', pos);
+        if (colon == std::string::npos || colon >= comma) break;
+
+        int    nb = std::stoi(raw.substr(pos, colon - pos));
+        double w  = std::stod(raw.substr(colon + 1, comma - colon - 1));
+        lsdb[origin].insert(nb);
+        edgeWeight[origin][nb] = w;
         pos = comma + 1;
     }
 
-    // El paquete de link-state lleva "inGate": el gate local por donde llegó,
-    // estampado por Lnk igual que hace con los hellos. Lo usamos para
-    // no reenviar por donde llegó sin llamar a getArrivalGate().
+    // Re-floodear a todos los gates excepto el de entrada
     int inGate = (int)msg->par("inGate").longValue();
     for (int g : activeGates) {
         if (g == inGate) continue;
@@ -274,24 +313,24 @@ void Net::handleLinkState(cMessage* msg) {
     if (!lsFlushTimer->isScheduled())
         scheduleAt(simTime() + SimTime(1, SIMTIME_NS), lsFlushTimer);
 
-    // Debounce de Dijkstra: 50 ms garantizan que el flooding terminó
-    // antes de correr el algoritmo (con ~10 saltos de diámetro y 100us/salto).
+    // Debounce Dijkstra: 50ms para que el flood se propague
     if (dijkstraTimer->isScheduled()) cancelEvent(dijkstraTimer);
     scheduleAt(simTime() + 0.050, dijkstraTimer);
     dijkstraPending = true;
 }
 
-// Dijkstra con pesos de arista basados en congestión local.
-// Para aristas que salen de este nodo se penaliza según el nivel reportado en ese gate.
-// Para el resto de aristas el peso es 1.0 (sin información local).
-void Net::runDijkstra() {
-    std::cerr << "[DBG-DIJKSTRA] Nodo " << myIndex << ": ejecutando Dijkstra, lsdb.size="
-              << lsdb.size() << " lsdbReceived.size=" << lsdbReceived.size() << "\n";
+// ── Dijkstra con pesos globales ───────────────────────────────────────────────
+//
+// Cada nodo usa edgeWeight para todas las aristas de la red.
+// Para sus propias aristas de salida, sobreescribe con el nivel local
+// (información más fresca que la del último LS enviado).
 
+void Net::runDijkstra() {
     const double INF = 1e18;
     std::map<int,double> dist;
     std::map<int,int>    prev;
 
+    // Recopilar todos los nodos conocidos
     for (auto& kv : lsdb) {
         dist[kv.first] = INF;
         prev[kv.first] = -1;
@@ -312,16 +351,23 @@ void Net::runDijkstra() {
     while (!pq.empty()) {
         auto [d, u] = pq.top(); pq.pop();
         if (d > dist[u]) continue;
-
         if (lsdb.find(u) == lsdb.end()) continue;
+
         for (int v : lsdb[u]) {
+            // Peso base: lo que el nodo u publicó en su último LS
             double w = 1.0;
+            if (edgeWeight.count(u) && edgeWeight[u].count(v))
+                w = edgeWeight[u][v];
+
+            // Para mis propias aristas de salida: usar nivel local (más fresco)
             if (u == myIndex && neighborToGate.count(v)) {
                 int g   = neighborToGate[v];
-                int lvl = lastReportedLevel.count(g) ? lastReportedLevel[g] : 0;
+                int lvl = lastReportedLevel.count(g) ? lastReportedLevel[g] : NONE;
                 if      (lvl == LIMIT)  w = 10.0;
                 else if (lvl == MEDIUM) w = 3.0;
+                else                    w = 1.0;
             }
+
             double nd = dist[u] + w;
             if (nd < dist[v]) {
                 dist[v] = nd;
@@ -331,16 +377,13 @@ void Net::runDijkstra() {
         }
     }
 
-    // Reconstruir next-hop para cada destino alcanzable
+    // Reconstruir next-hop
     nextHopTable.clear();
     for (auto& [node, d] : dist) {
         if (node == myIndex || d >= INF) continue;
-
-        // Remontar hasta el vecino directo de myIndex
         int cur = node;
         while (prev[cur] != -1 && prev[cur] != myIndex)
             cur = prev[cur];
-
         if (prev[cur] == myIndex && neighborToGate.count(cur))
             nextHopTable[node] = neighborToGate[cur];
     }
@@ -354,9 +397,8 @@ void Net::flushPending() {
     }
 }
 
-// Ruteo salto a salto: cada nodo consulta su nextHopTable.
-// Los paquetes propios que llegan antes de que las rutas estén listas
-// se encolan en pendingPackets y se reenvían al terminar Dijkstra.
+// ── Datos y congestión ────────────────────────────────────────────────────────
+
 void Net::handleDataPacket(Packet* pkt) {
     int dest   = pkt->getDestination();
     int source = pkt->getSource();
@@ -370,8 +412,6 @@ void Net::handleDataPacket(Packet* pkt) {
 
     if (source == myIndex && !routingReady) {
         pendingPackets.push(pkt);
-        std::cerr << "Nodo " << myIndex << ": rutas no listas, encolando paquete a "
-                  << dest << "\n";
         return;
     }
 
@@ -393,12 +433,19 @@ void Net::handleDataPacket(Packet* pkt) {
         int lastLevel    = lastReportedLevel.count(gate) ? lastReportedLevel[gate] : -1;
 
         if (currentLevel != lastLevel || (isNew && currentLevel > NONE)) {
-            if (currentLevel != lastLevel)
+            if (currentLevel != lastLevel) {
                 lastReportedLevel[gate] = currentLevel;
+
+                // ── CAMBIO CLAVE ──────────────────────────────────────────
+                // El nivel cambió: re-floodear el LS con los nuevos pesos
+                // para que los demás nodos actualicen sus tablas.
+                scheduleReflood();
+                // ─────────────────────────────────────────────────────────
+
+                recomputeAndNotify();
+            }
             for (int emitter : knownEmittersOnGate[gate])
                 sendFeedback(emitter, myIndex, gate, currentLevel, limitCount);
-            if (source == myIndex)
-                recomputeAndNotify();
         }
     }
 
@@ -436,13 +483,11 @@ void Net::sendFeedback(int emitter, int reportingNode, int gate,
         recomputeAndNotify();
         return;
     }
-
     if (!nextHopTable.count(emitter)) {
         std::cerr << "Nodo " << myIndex << ": sin ruta al emisor "
                   << emitter << ", descartando feedback\n";
         return;
     }
-
     cPacket* fb = new cPacket("feedback");
     fb->setKind(1);
     fb->setByteLength(32);
@@ -451,9 +496,7 @@ void Net::sendFeedback(int emitter, int reportingNode, int gate,
     fb->addPar("reportGate")    = gate;
     fb->addPar("level")         = level;
     fb->addPar("limitCount")    = limitCount;
-
-    int outGate = nextHopTable[emitter];
-    send(fb, "toLnk$o", outGate);
+    send(fb, "toLnk$o", nextHopTable[emitter]);
 }
 
 void Net::handleFeedback(cMessage* fb) {
@@ -461,10 +504,8 @@ void Net::handleFeedback(cMessage* fb) {
     int level         = (int)fb->par("level").longValue();
 
     if (targetEmitter == myIndex) {
-        // Soy el emisor: actualizar pesos y recalcular rutas
         cModule* appMod = getParentModule()->getSubmodule("app");
         int dest = appMod->par("destination").intValue();
-
         if (nextHopTable.count(dest)) {
             int outGate  = nextHopTable[dest];
             int prevLevel = lastReportedLevel.count(outGate)
@@ -478,10 +519,9 @@ void Net::handleFeedback(cMessage* fb) {
         return;
     }
 
-    // No soy el emisor: reenviar hacia él
-    if (nextHopTable.count(targetEmitter)) {
+    if (nextHopTable.count(targetEmitter))
         send(fb, "toLnk$o", nextHopTable[targetEmitter]);
-    } else {
+    else {
         std::cerr << "Nodo " << myIndex << ": sin ruta al emisor "
                   << targetEmitter << ", descartando feedback\n";
         delete fb;
@@ -495,46 +535,36 @@ void Net::recomputeAndNotify() {
     dijkstraPending = true;
 }
 
-// Dispatcher de mensajes
-// kind=0  datos
-// kind=1  feedback de congestión
-// kind=5  hello (vecino nos saluda)
-// kind=6  echo  (respuesta a nuestro hello)
-// kind=7  flood de link-state
+// ── Dispatcher ───────────────────────────────────────────────────────────────
+
 void Net::handleMessage(cMessage* msg) {
 
     if (msg == helloTimeout) {
-        // Tiempo agotado: los gates que no respondieron no tienen vecino.
-        // Continuamos con los vecinos confirmados hasta ahora.
         if (!discoveryDone) {
             discoveryDone = true;
-            std::cerr << "[DBG-ECHO] Nodo " << myIndex << ": timeout de hello, "
-                      << activeGates.size() << " de " << totalGates << " gates con vecino\n";
             cModule* appMod = getParentModule()->getSubmodule("app");
             if (appMod && appMod->par("interArrivalTime").doubleValue() > 0)
                 myIAT = appMod->par("interArrivalTime").doubleValue();
-            startLinkStateFlood();
+            floodLinkState();
         }
+        return;
+    }
+
+    if (msg == lsRefloodTimer) {
+        lsRefloodPending = false;
+        floodLinkState();
         return;
     }
 
     if (msg == dijkstraTimer) {
         dijkstraPending = false;
         runDijkstra();
-        std::cerr << "[DBG-DIJKSTRA] Nodo " << myIndex << ": nextHopTable.size="
-                  << nextHopTable.size() << " routingReady=" << routingReady << "\n";
 
         if (!routingReady && !nextHopTable.empty()) {
             routingReady = true;
-            std::cerr << "[DBG-DIJKSTRA] Nodo " << myIndex << ": routingReady=TRUE, enviando "
-                      << pendingPackets.size() << " paquetes encolados\n";
             flushPending();
-        } else if (!routingReady && nextHopTable.empty()) {
-            std::cerr << "[DBG-DIJKSTRA] Nodo " << myIndex
-                      << ": ADVERTENCIA nextHopTable vacía, ruteo NO disponible\n";
         }
 
-        // Notificar slowdown si este nodo es emisor
         cModule* appMod = getParentModule()->getSubmodule("app");
         if (appMod && appMod->par("interArrivalTime").doubleValue() > 0) {
             int dest = appMod->par("destination").intValue();
@@ -549,7 +579,6 @@ void Net::handleMessage(cMessage* msg) {
     }
 
     if (msg == lsFlushTimer) {
-        // Enviar un mensaje por gate en cada tick del timer
         bool stillPending = false;
         for (auto& kv : pendingLS) {
             auto& q = kv.second;
