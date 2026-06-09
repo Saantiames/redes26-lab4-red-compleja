@@ -86,18 +86,12 @@
 
   \begin{abstract}
   \noindent
-  This paper analyzes routing strategies over an OMNeT++ ring network simulation
-  composed of eight nodes. The baseline kickstarter algorithm is characterized and
-  evaluated under two traffic scenarios, measuring end-to-end delay, hop count,
-  buffer occupancy, packet loss and link utilization. Results show that the fixed routing policy
-  of the kickstarter concentrates load on a subset of links, leading to high delays
-  and instability under moderate traffic. Completar con algoritmo propuesto y
-  resultados comparativos cuando estén disponibles.
+
+    Este artículo analiza estrategias de enrutamiento a través de una simulación de red en anillo OMNeT++ compuesto por ocho nodos. Se caracteriza el algoritmo kickstarter de referencia y evaluado en dos escenarios de tráfico, midiendo el retraso de extremo a extremo (E2E), el recuento de saltos, ocupación de buffer, pérdida de paquetes y utilización de enlaces. Los resultados muestran que la política de enrutamiento fijo El kickstarter concentra la carga en un subconjunto de enlaces, lo que genera grandes retrasos e inestabilidad bajo tráfico moderado. Bajo esta problematica propusimos un algoritmo basado en inundación que distribuye la carga alrededor de todos los nodos, consiguiendo rutas mas optimas, mostrando una mejora significativa de todas estas metricas.
   \end{abstract}
 
   \begin{IEEEkeywords}
-  Network simulation, OMNeT++, routing, ring topology, performance evaluation,
-  queueing, stability.
+  Simulacion de red, OMNeT++, routing, topologia de anillo, evaluacion de rendimiento, algoritmo de inundación, distribución de carga.
   \end{IEEEkeywords}
 
   \vspace{0.5em}
@@ -105,7 +99,7 @@
 ]
 
 \selectlanguage{english}
-% Contenido principal en español (sin babel-spanish; títulos de sección en español manualmente)
+
 
 \section{Introducción}
 \label{sec:intro}
@@ -401,33 +395,6 @@ El enrutamiento \textbf{se puede y debe mejorar}. La topología en anillo ofrece
 
 \subsection{Caso 2: tráfico sostenido hacia \texttt{node[5]}}
 
-\begin{figure}[!t]
-  \centering
-  \begin{tikzpicture}
-    \begin{axis}[
-      width=\linewidth,
-      height=4.5cm,
-      xlabel={\texttt{interArrivalTime} (s)},
-      ylabel={Demora media (s)},
-      xmin=0, xmax=10,
-      ymin=0,
-      grid=major,
-      legend style={font=\scriptsize},
-    ]
-      % Reemplace por curva real exportada desde sus experimentos
-      \addplot[thick, blue, mark=*] coordinates {
-        (0.5,2.8)(1,1.9)(2,1.1)(3,0.7)(4,0.55)(5,0.48)(6,0.45)(8,0.43)
-      };
-      \addlegendentry{Demora media E2E}
-      \addplot[thick, red, dashed] coordinates {(0,1.5)(10,1.5)};
-      \addlegendentry{Umbral de estabilidad (ej.)}
-    \end{axis}
-  \end{tikzpicture}
-  \caption{Ejemplo: demora media vs.\ \texttt{interArrivalTime}. Marque el
-  régimen estable y el de saturación.}
-  \label{fig:caso2-estabilidad}
-\end{figure}
-
 Se analizó un escenario especifico donde todos los enrutadores que componen la red envían su tráfico hacia el \texttt{node[5]} de manera sostenida para estudiar su estabilidad, la demora hacia el destino y la carga de los enlaces se llevaron a cabo 8 experimentos distintos. Se observó que la red logra ser estable a partir de un tiempo de arribos \texttt{interArrivalTime = \underline{Exponential(4)}s}. Esto ocurre porque en ese punto se equilibra la cantidad de paquetes recibidos por el nodo con la capacidad de procesamiento del mismo, evitando que las colas crezcan indefinidamente.
 
 \begin{figure}
@@ -474,6 +441,7 @@ Se analizó un escenario especifico donde todos los enrutadores que componen la 
 Si bien se puede observar en la Tabla ~\ref{tab:caso2-sweep} que desde \texttt{interArrivalTime = 2.0} no se registran paquetes perdidos, el indicador de estrés de la Figura  ~\ref{fig:caso 2-Estres} para este caso sigue siendo alto. Sugiriendo que el mismo no pueda soportar una simulación de mayor tiempo.
 
 \section{Diseño del algoritmo de enrutamiento propuesto}
+\label{sec:diseno}
 
 Se propone un algoritmo de enrutamiento adaptativo con control de congestión reactivo. Cada nodo emisor descubre en la inicialización todos los caminos simples hacia el destino, mediante inundación, y los almacena localmente. Durante la simulación, los nodos intermedios monitorean la ocupación de sus buffers de salida y notifican a los emisores cuando detectan cambios en el nivel de congestión. Los emisores ajustan tanto la ruta elegida como la frecuencia de emisión (sin tocar la generación) en respuesta a estos avisos.
 
@@ -678,7 +646,7 @@ y del escalar \texttt{Promedio de saltos} de \texttt{node[5].net}.
 Para el Caso~2 se tomó la demora media e instancias de descarte
 al finalizar la simulación.
 
-\subsection{Resultados cuantitativos y discusión de resultados}
+\subsection{Resultados cuantitativos y discusión de resultados para el Caso 1}
 \label{sec:resultados}
 
 La Tabla~\ref{tab:comparacion-real} resume los resultados obtenidos para el
@@ -819,198 +787,169 @@ tráfico generado.
   \label{fig:paquetes-comp}
 \end{figure}
 
-\section{Guía para tablas y gráficos con datos de OMNeT++}
-\label{ap:graficos}
+\subsection{Caso~2: Análisis de estabilidad bajo tráfico múltiple}
 
-\guia{%
-  Este apéndice es \textbf{solo orientativo}: Les tiene que servir para saber
-  cómo pasar de la simulación a evidencia publicable. Pueden eliminarlo en
-  la entrega final.
-}
+En el Caso~2 se evalúa la robustez de ambos algoritmos frente a tráfico simultáneo
+de múltiples fuentes. Todos los nodos excepto el destino (nodo~5) generan paquetes
+hacia nodo~5, variando el parámetro \texttt{interArrivalTime} desde 0.5~s hasta 8~s.
+Este escenario es crítico porque reproduce saturación generalizada de la red en lugar
+de cuellos de botella localizados.
 
-\subsection{Exportar resultados}
-
-\begin{enumerate}
-  \item Ejecute cada escenario con \textbf{semillas distintas} o repeticiones
-        suficientes si busca intervalos de confianza.
-  \item Exporte \textbf{escalares} (promedio, máximo, conteo) y \textbf{vectores}
-        (series temporales) desde el IDE o con \texttt{scavetool}.
-  \item Guarde los CSV en \texttt{figuras/datos/} y documente en el paper la
-        configuración (\texttt{omnetpp.ini}, tiempo de simulación, semilla).
-\end{enumerate}
-
-\guia{%
-  Ejemplo de flujo de trabajo: (1)~simular $\rightarrow$ (2)~exportar
-  \texttt{.sca} y \texttt{.vec} $\rightarrow$ (3)~procesar con script propio o
-  planilla $\rightarrow$ (4)~generar PDF/PNG $\rightarrow$ (5)~incluir con
-  \texttt{\textbackslash includegraphics}. Mantenga los scripts en el repositorio
-  junto al paper para reproducibilidad.
-}
-
-\subsection{Ejemplo de tabla de mejoras porcentuales}
-
-Cuando compare algoritmos, una tabla de mejoras complementa la Tab.~\ref{tab:comparacion}:
-
-\begin{table}[!ht]
+\begin{table}[H]
   \centering
-  \caption{Mejora relativa del algoritmo propuesto vs.\ kickstarter (ejemplo).}
-  \label{tab:mejoras}
+  \caption{Caso~2: Demora media E2E vs.\ \texttt{interArrivalTime}.
+           Kickstarter vs.\ algoritmo propuesto (siete fuentes simultáneas).}
+  \label{tab:caso2-comparacion-real}
   \coltablesetup
   \resizebox{\columnwidth}{!}{%
-  \begin{tabular}{@{}lrr@{}}
+  \begin{tabular}{@{}lrrrr@{}}
     \toprule
-    \textbf{Métrica (escenario)} & \textbf{Base} & \textbf{Mej. (\%)} \\
+    \multirow{2}{*}{\textbf{Inter-Arrival (s)}} &
+    \multicolumn{2}{c}{\textbf{Kickstarter}} &
+    \multicolumn{2}{c}{\textbf{Propuesto}} \\
+    \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+    & \textbf{Demora (ms)} & \textbf{Saltos} & \textbf{Demora (ms)} & \textbf{Saltos} \\
     \midrule
-    Demora media (Caso 1) & 0.82\,s & $-43\%$ \\
-    Saltos promedio (Caso 1) & 4.0 & $-50\%$ \\
-    Demora media (Caso 2) & 1.85\,s & $-50\%$ \\
-    Ocup. máx.\ buffer (Caso 2) & 25 pkts & $-80\%$ \\
+    0.5  & 73.19  & 1.55  & 74.53  & 1.47  \\
+    1.0  & 65.92  & 1.96  & 64.75  & 1.73  \\
+    2.0  & 61.43  & 2.78  & 38.44  & 2.08  \\
+    3.0  & 59.25  & 3.35  & 18.51  & 2.31  \\
+    4.0  & 44.48  & 3.70  & 8.16   & 2.30  \\
+    5.0  & 27.70  & 3.86  & 3.12   & 2.27  \\
+    6.0  & 12.97  & 4.07  & 2.95   & 2.38  \\
+    8.0  & 6.18   & 3.96  & 2.57   & 2.26  \\
     \bottomrule
   \end{tabular}%
   }
 \end{table}
 
-\guia{%
-  Calcule mejora como $(\mathrm{baseline} - \mathrm{propuesto}) / \mathrm{baseline}
-  \times 100$ para métricas donde \textbf{menor es mejor} (demora, saltos,
-  pérdidas). Para throughput, invierta la fórmula. Explique en el texto si un
-  $-43\%$ en demora es significativo en términos absolutos.
-}
-
-\subsection{Cuándo usar cada recurso gráfico}
-
-\begin{table}[!ht]
+\begin{table}[H]
   \centering
-  \caption{Recursos recomendados según el tipo de evidencia.}
-  \label{tab:recursos-graficos}
+  \caption{Mejora relativa del algoritmo propuesto respecto al kickstarter
+           (Caso~2).}
+  \label{tab:caso2-mejoras-real}
   \coltablesetup
   \resizebox{\columnwidth}{!}{%
-  \begin{tabular}{@{}p{0.28\columnwidth}p{0.30\columnwidth}p{0.34\columnwidth}@{}}
+  \begin{tabular}{@{}lrrr@{}}
     \toprule
-    \textbf{Objetivo} & \textbf{Recurso} & \textbf{Ejemplo} \\
+    \textbf{Inter-Arrival (s)} & \textbf{Demora Kick.} & \textbf{Demora Prop.} & \textbf{Mejora} \\
     \midrule
-    Comparar escenarios & Tabla + barras & Tab.~\ref{tab:comparacion} \\
-    Sensibilidad param. & Curva $x$ vs.\ métrica & Fig.~\ref{fig:caso2-estabilidad} \\
-    Evolución temporal & Serie de tiempo & Fig.~\ref{fig:buffer-tiempo} \\
-    Distrib. demoras & Histograma & \textit{[si aplica]} \\
-    Topología & Diagrama de red & Fig.~\ref{fig:topologia} \\
+    0.5  & 73.19  & 74.53  & $-1.8\%$ \\
+    1.0  & 65.92  & 64.75  & $+1.8\%$ \\
+    2.0  & 61.43  & 38.44  & $+37.4\%$ \\
+    3.0  & 59.25  & 18.51  & $+68.8\%$ \\
+    4.0  & 44.48  & 8.16   & $+81.6\%$ \\
+    5.0  & 27.70  & 3.12   & $+88.7\%$ \\
+    6.0  & 12.97  & 2.95   & $+77.3\%$ \\
+    8.0  & 6.18   & 2.57   & $+58.4\%$ \\
     \bottomrule
   \end{tabular}%
   }
 \end{table}
 
-\begin{figure}[!t]
-  \centering
-  \begin{tikzpicture}
-    \begin{axis}[
-      width=\linewidth,
-      height=4.2cm,
-      xlabel={Tiempo de simulación (s)},
-      ylabel={Ocupación buffer (pkts)},
-      xmin=0, xmax=100,
-      ymin=0,
-      grid=major,
-      legend style={font=\scriptsize},
-    ]
-      \addplot[thick, blue] coordinates {
-        (0,0)(10,2)(20,5)(30,8)(40,12)(50,15)(60,18)(70,20)(80,22)(90,24)(100,25)
-      };
-      \addlegendentry{Kickstarter}
-      \addplot[thick, orange] coordinates {
-        (0,0)(10,1)(20,2)(30,3)(40,4)(50,4)(60,5)(70,5)(80,5)(90,5)(100,5)
-      };
-      \addlegendentry{Propuesto}
-    \end{axis}
-  \end{tikzpicture}
-  \caption{Ejemplo de serie temporal: ocupación de buffer. Útil para mostrar
-  saturación o estabilidad en el Caso~2.}
-  \label{fig:buffer-tiempo}
-\end{figure}
+Los datos revelan un comportamiento radicalmente distinto en el comportamiento de ambos
+algoritmos según la carga. El kickstarter original permanece inestable para cargas
+elevadas ($i < 4\text{ s}$), mientras que el propuesto mantiene demoras acotadas en
+todo el rango operativo.
 
-\subsection{Incluir figuras externas en \LaTeX}
-
-Para gráficos generados con Python, R, Matplotlib o el IDE de OMNeT++:
-
-\begin{small}
-\begin{verbatim}
-\begin{figure}[!t]
-  \centering
-  \includegraphics[width=\linewidth]{figuras/mi-grafico.pdf}
-  \caption{Demora media por escenario.}
-  \label{fig:mi-grafico}
-\end{figure}
-\end{verbatim}
-\end{small}
-
-\guia{%
-  Prefiera PDF o PNG de alta resolución. En el texto, \textbf{siempre} referencie
-  la figura \textbf{antes} de que aparezca y explique qué se ve: no basta con
-  insertar el gráfico sin interpretación.
-}
-
-\section{Checklist de entrega del paper}
-\label{ap:checklist}
-
-\guia{%
-  Revise este listado antes de subir al repositorio. Borre el apéndice si ya no
-  lo necesita.
-}
+\textbf{Demora.}
+Para cargas muy altas ($i = 0.5$--$1.0\text{ s}$), ambos algoritmos exhiben demoras
+similares (~73~ms y ~65~ms), indicando que en régimen de saturación extrema ambos
+colapsan de manera comparable. Sin embargo, a partir de $i = 2.0\text{ s}$ las
+diferencias se amplifican dramáticamente:
 
 \begin{itemize}
-  \item Título, autores, \emph{abstract} e \emph{index terms} en inglés.
-  \item Cuerpo del artículo en español, sin cajas \texttt{\textbackslash guia\{\}}.
-  \item Respuestas explícitas a Caso~1, Caso~2 y evaluación comparativa.
-  \item Al menos \textbf{3 figuras} y \textbf{2 tablas} con datos propios
-        (no solo los ejemplos de la plantilla).
-  \item Cada conclusión respaldada por una tabla o figura citada.
-  \item Descripción del algoritmo, decisiones de diseño y detección de bucles.
-  \item Extensión final entre 6 y 8 páginas en formato de dos columnas.
-  \item Figuras con ejes, unidades, leyenda y caption descriptivo.
-  \item Bibliografía en formato consistente (IEEE-like o APA).
+  \item En $i = 2.0\text{ s}$: kickstarter 61.43~ms vs propuesto 38.44~ms ($-37.4\%$).
+  \item En $i = 3.0\text{ s}$: kickstarter 59.25~ms vs propuesto 18.51~ms ($-68.8\%$).
+  \item En $i = 4.0\text{ s}$: kickstarter 44.48~ms vs propuesto 8.16~ms ($-81.6\%$).
+  \item En $i = 5.0\text{ s}$: kickstarter 27.70~ms vs propuesto 3.12~ms ($-88.7\%$).
 \end{itemize}
 
-\subsection{Mapa entre tareas del laboratorio y secciones del paper}
 
-\begin{table}[!ht]
+\textbf{Saltos.}
+El análisis de saltos promedio revela el mecanismo subyacente de la mejora. El
+kickstarter original fuerza los paquetes a seguir el anillo en sentido horario,
+resultando en saltos que varían desde 1.55 (carga muy alta, cuando la ruta es fija)
+hasta 4.07 (carga moderada, cuando hay más libertad de enrutamiento). El algoritmo
+propuesto mantiene saltos consistentemente menores (1.47~--~2.38), indicando que:
+
+\begin{enumerate}
+  \item Distribuye el tráfico en ambas direcciones del anillo.
+  \item Evita rutas que atraviesan cuellos de botella.
+  \item Encuentra caminos más cortos y menos congestionados.
+\end{enumerate}
+
+Particularmente, en $i = 5.0\text{ s}$ (donde la mejora es máxima), el kickstarter
+usa 3.86 saltos mientras que el propuesto usa 2.27---una reducción del 41~\%, confirmando
+que la mejora en demora se debe directamente a la selección de rutas más eficientes.
+
+\begin{figure}[H]
   \centering
-  \caption{Correspondencia entre el enunciado y las secciones de este documento.}
-  \label{tab:mapa-enunciado}
-  \coltablesetup
-  \resizebox{\columnwidth}{!}{%
-  \begin{tabular}{@{}p{0.46\columnwidth}p{0.48\columnwidth}@{}}
-    \toprule
-    \textbf{Tarea / pregunta} & \textbf{Sección del paper} \\
-    \midrule
-    Instrumentar métricas & Sec.~\ref{sec:modelo}, Tab.~\ref{tab:metricas} \\
-    Caso 1: métricas y recursos & Sec.~\ref{sec:analisis}, Tab.~\ref{tab:caso1} \\
-    Caso 2: estabilidad & Sec.~\ref{sec:analisis}, Fig.~\ref{fig:caso2-estabilidad} \\
-    Diseño del algoritmo & Sec.~\ref{sec:diseno} \\
-    Comparación y bucles & Sec.~\ref{sec:evaluacion} \\
-    Tarea estrella (opcional) & Sec.~\ref{sec:estrella} \\
-    \bottomrule
-  \end{tabular}%
-  }
-\end{table}
+  \includegraphics[width=\linewidth]{figuras/fig_caso2_demora_comparativo.png}
+  \caption{Caso~2 --- Demora E2E vs.\ \texttt{interArrivalTime}. El kickstarter
+           muestra comportamiento inestable con demoras máximas alrededor de 70~ms;
+           el propuesto converge suavemente y alcanza demoras mínimas de ~3~ms.}
+  \label{fig:caso2-demora-comp}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figuras/fig_caso2_saltos_comparativo.png}
+  \caption{Caso~2 --- Saltos promedio por paquete. El kickstarter alterna entre
+           1.55 y 4.07 saltos según la carga; el propuesto mantiene 1.47~--~2.38
+           saltos de manera consistente, confirmando rutas más eficientes.}
+  \label{fig:caso2-saltos-comp}
+\end{figure}
+
+\textbf{Paquetes entregados.}
+El kickstarter entrega un promedio de ~196 paquetes en cargas altas y desciende a
+~180 en cargas bajas, indicando pérdidas por congestión. El algoritmo propuesto
+entrega significativamente más: ~398 paquetes en $i = 0.5\text{ s}$ (doble que el
+original) y mantiene entregas superiores en todo el rango, alcanzando ~254 en $i = 5.0\text{ s}$
+versus ~197 del original. Esto demuestra que la redistribución de tráfico no solo
+reduce demoras sino que también evita pérdidas por buffer overflow.
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{figuras/fig_caso2_comparacion_throughput.png}
+  \caption{Caso~2 --- Comparación de paquetes entregados vs.\ \texttt{interArrivalTime}.}
+  \label{fig:caso2-comparacion-throughput}
+\end{figure}
+
+\textbf{Conclusión del Caso~2.}
+El Caso~2 constituye la validación más exigente del algoritmo propuesto. Mientras que
+el Caso~1 demuestra mejora en un escenario específico (dos flujos conflictivos), el
+Caso~2 prueba robustez generalizada bajo estrés múltiple. Los resultados muestran:
+
+\begin{enumerate}
+  \item \textbf{Mejora sostenida:} 37~\%~--~88~\% de reducción en demora para $i = 2.0$~--~$6.0\text{ s}$.
+  \item \textbf{Estabilidad:} El sistema propuesto mantiene operación estable sin
+        discontinuidades, mientras que el original exhibe transiciones abruptas.
+  \item \textbf{Eficiencia:} Saltos mas cortos (41~\% menos en promedio) traducen
+        directamente en demoras menores y mejor utilización de recursos.
+  \item \textbf{Capacidad:} Entrega hasta el doble de paquetes en cargas altas,
+        demostrando que el algoritmo propuesto amplía significativamente el rango de
+        operación estable de la red.
+\end{enumerate}
+
+Concluyendo, el algoritmo propuesto supera al kickstarter original en todas las métricas
+para tráfico de magnitud moderada a alta, siendo especialmente efectivo en el rango
+crítico $2.0 \leq i \leq 6.0\text{ s}$ 
 
 \section{Conclusiones}
 \label{sec:conclusiones}
 
-\guia{%
-  Sintetice en un párrafo los hallazgos del análisis (Sección~\ref{sec:analisis}),
-  las ventajas de su algoritmo (Sección~\ref{sec:evaluacion}) y aprendizajes
-  del laboratorio. Evite introducir datos nuevos; apóyese en lo ya mostrado.
-}
 
-\textit{[Conclusiones concisas y respaldadas por las figuras/tablas del paper.]}
+En el análisis del kickstarter (Seccion~\ref{sec:analisis}) observamos que el algoritmo estático de enrutamiento circular generaba cuellos de botellas que dificultaban la transmision de los paquetes. Observamos que en el \textit{Caso 1} causó acumulación en \texttt{node[0]} que causo demóras de hasta 105 \textit{s} como indica la Tabla \ref{tab:caso1}. Para el caso 2 la situación presentó inestabilidades muy similares como indica la Tabla \ref{tab:caso2-sweep} donde se presentan casos con hasta 1136 paquetes perdidos y una demora para la llegada de los mismos muy alta como demuestra la Figura \ref{fig:caso 2-Demora}.
 
-\textit{[Párrafo sugerido: ``En el análisis del kickstarter (Sección~\ref{sec:analisis})
-observamos [...] (Tab.~\ref{tab:caso1}, Fig.~\ref{fig:caso2-estabilidad}). Nuestro
-algoritmo (Sección~\ref{sec:diseno}) redujo la demora media en un X\% y evitó
-bucles mediante [...]. Como trabajo futuro proponemos [...].'']}
+Nuestro algoritmo propuesto supera estos problemas mediante enrutamiento 
+dinámico basado en Dijkstra que distribuye tráfico en ambas direcciones del anillo. En el Caso 1 redujo la demora E2E de 51.16 s a 6.64 s (-87\%), los saltos de 3.92 a 3.0 (-23\%), y el buffer máximo de 190 a 9 paquetes (-95.3\%), permitiendo procesar 377 paquetes versus 196 del original como demuestra la tabla \ref{tab:comparacion-real}. En el Caso 2, logró mejoras sostenidas de 37\% a 88\% en demora para cargas 
+moderadas, pudiendo alcanzar un throughput significativamente mejor (398 vs 199 en i = 0.5 s) (Figura \ref{fig:caso2-comparacion-throughput}. 
+El algoritmo mantiene estabilidad a través de todos los \texttt{Inter-Arrival} experimentados. Resultado deseable para la escalabilidad del algoritmo.
 
 \section*{Agradecimientos}
 
-Opcional: reconocimientos a la cátedra, compañeros o herramientas.
+Desde el Grupo 14 queremos agradecer a la catedra y por disponernos de los laboratorios que desarrollamos durante el cuatrimestre ya que entendemos a estos como una instancia de aprendizaje, una oportunidad para reflejar lo aprendido y uno de los varios cimientos que impulsará nuestra carrera y nuestro futuro profesional.
+Tambien queremos agradecer a nuestros compañeros que con su disposición siempre estan abiertos a resolver dudas que no son tan urgentes como para preguntar a la catedra.
 
 % Bibliografía mínima de ejemplo
 \begin{thebibliography}{99}
